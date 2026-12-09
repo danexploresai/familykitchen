@@ -73,7 +73,7 @@ export default function BackupPanel({ onImported }: Props) {
         recipes that are in both are replaced by the file's copy, the pantry is replaced, and cooked history is merged.
       </p>
       <div className="backup-buttons">
-        <button type="button" className="btn primary" disabled={busy} onClick={() => void doExport()}>Export backup</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => void doExport()}>Export recipes</button>
         <button type="button" className="btn primary" disabled={busy} onClick={() => fileInput.current?.click()}>Import backup</button>
         <input
           ref={fileInput}

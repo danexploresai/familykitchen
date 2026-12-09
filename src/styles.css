@@ -56,6 +56,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.narrow { flex: 0 0 auto; }
 :focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
 
+/* Focus rings that stay visible: white on the black header, drawn inside the clipped Pantry headings. */
+.site-header :focus-visible { outline-color: #fff; }
+.cat-head:focus-visible { outline-offset: -4px; }
+.banner :focus-visible { outline-color: #fff; }
+
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
 .row > button, .row > .btn { flex: 1 1 140px; }
 .row > button.narrow { flex: 0 0 auto; }
@@ -150,6 +155,14 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
   .three { grid-template-columns: 1fr; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .card-photo { height: 110px; }
+}
+
+/* Phone tap targets: plain links and small controls grow to 48 px tall (laptop is unchanged). */
+@media (max-width: 600px) {
+  .logo, .text-link { display: inline-flex; align-items: center; min-height: 48px; }
+  .chip-x { min-height: 48px; min-width: 48px; }
+  label.check { min-height: 48px; }
+  label.check input { min-height: 24px; width: 24px; height: 24px; }
 }
 
 /* Header links */

@@ -149,7 +149,7 @@ export default function RecipePage({ recipe, extra, onToggleFavorite, onDeleted 
           <ol className="steps">{stepLines.map((s, i) => <li key={i}>{s}</li>)}</ol>
         )}
 
-        <p><a href={paths.home()}>Back to all recipes</a></p>
+        <p><a className="text-link" href={paths.home()}>Back to all recipes</a></p>
       </div>
     </main>
   );
