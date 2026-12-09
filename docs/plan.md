@@ -143,7 +143,7 @@ Stack unchanged (vite-react). No new packages. No starter step: this extends the
 **Design.** One new "catalog" saved in localStorage holds only the differences from the built-in list: deleted built-in ids, added categories, added items. The list shown everywhere = built-ins, minus deleted, plus added, plus any ingredient a saved recipe uses. The built-in list in `src\ingredients.ts` is not edited. The saved recipes and pantry keep their format.
 
 ### P1. Catalog logic and carry-over (riskiest assumption)
-- Do: `catalogStore` with pure functions: effective list, add and delete category and item (name checks, salt/pepper/water protected, blocked when a recipe uses it, naming the recipes), Restore defaults, Reset to default pantry. Items already added through the recipe form are picked up. A deleted item loses its tick and Running low. Damaged or blocked storage falls back to the built-in list without overwriting it.
+- Do: `catalogStore` with pure functions: effective list, add and delete category and item (name checks, salt/pepper/water protected, blocked when a recipe uses it, naming the recipes), Restore defaults, Reset to default pantry. Items already added through the recipe form are picked up. A deleted item loses its tick and Running low. Damaged or blocked storage falls back to the built-in list without overwriting it. Security: names have length limits, stored catalog data is checked before use, and it is only ever shown as plain text.
 - Files: `src\catalogStore.ts`, `src\catalogStore.test.ts`, `src\types.ts`.
 - Check: `npm test`, including data saved by the current version (recipes with added ingredients, ticks, Running low) loading unchanged.
 
@@ -153,8 +153,8 @@ Stack unchanged (vite-react). No new packages. No starter step: this extends the
 - Check: `npm test`; hands-on in the browser pane at laptop width and 390 px: add Furikake, add a category, delete, blocked delete, restore, reset, cancel, close and reopen.
 
 ### P3. Backup, then full check
-- Do: backup version 3 includes the catalog. Versions 1 and 2 still import. After import, every ingredient a recipe uses is listed. Update README.md.
-- Files: `src\backup.ts`, `src\backup.test.ts`, `src\components\BackupPanel.tsx`, `README.md`.
+- Do: backup version 3 includes the catalog. Versions 1 and 2 still import. After import, every ingredient a recipe uses is listed. Update README.md. Security: damaged or oversized catalog data in an import refuses the file; add `public\_headers` (Content-Security-Policy that blocks outside scripts and framing; check the built app still shows photos and downloads backups).
+- Files: `src\backup.ts`, `src\backup.test.ts`, `src\components\BackupPanel.tsx`, `public\_headers`, `README.md`.
 - Check: `npm test`, `npm run build`; hands-on export, change, import; every Done means line.
 
 ### Test plan

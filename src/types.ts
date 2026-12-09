@@ -45,3 +45,32 @@ export type ShoppingList = {
   status: "ok" | "no-recipes" | "nothing-to-buy";
   items: ShoppingItem[];
 };
+
+// The saved changes to the built-in ingredient list. Only the differences are stored.
+export type Catalog = {
+  deleted: string[]; // built-in ingredient ids Dan deleted
+  deletedCategories: string[]; // built-in categories Dan deleted (an emptied category still shows)
+  categories: string[]; // categories Dan added, oldest first
+  items: Ingredient[]; // items Dan added, oldest first
+};
+
+// One category and its items, as shown on screen. "items" may be empty.
+export type CategoryGroup = { category: string; items: Ingredient[] };
+
+// The part of a saved recipe the catalog needs.
+export type CatalogRecipe = Pick<Recipe, "title" | "ingredients" | "customIngredients">;
+
+// The answer to an add or delete. removedIds are items that left the list (untick them).
+// recipeNames is filled in when a delete is refused because saved recipes use it.
+export type CatalogResult =
+  | { ok: true; catalog: Catalog; removedIds: string[] }
+  | { ok: false; error: string; recipeNames?: string[] };
+
+export type ResetResult = {
+  catalog: Catalog;
+  removedIds: string[];
+  removedItemCount: number;
+  removedCategoryCount: number;
+  keptItemNames: string[]; // added items that stay because a recipe uses them
+  keptCategoryNames: string[]; // added categories that stay because they hold such an item
+};

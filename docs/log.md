@@ -68,3 +68,6 @@ Newest at the bottom.
 - 2026-12-09: Dan added: recall the default pantry items if the pantry gets messy. Added "Reset to default pantry" to the brief. Still waiting for Dan's OK on brief.
 - Brief approved by Dan 2026-12-09 (pantry editing, with Reset to default pantry).
 - Plan for pantry editing written. Waiting for Dan's OK on plan.
+- Dan asked about security; added checks to P1 and P3 of the plan. Waiting for Dan's OK to start step 1.
+- Plan approved by Dan 2026-12-09. Started milestone P1 (catalog logic and carry-over).
+- 2026-12-09: P1 done. 236 tests pass, build passes. app-reviewer: pass, two small bugs (lost change after a failed save; Reset overcount), both fixed in 1 round. No screen yet, so no screenshot. P2 must: show a warning when changes are memory-only, call forgetItems after deletes, wait for recipes to load before deletes, explain why Pantry staples can't be deleted. Waiting for Dan's OK on milestone P1.
