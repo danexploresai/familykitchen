@@ -21,6 +21,7 @@ export default function Header({ query, onQuery, searchEnabled, onLogo }: Props)
       </form>
       <nav className="header-actions" aria-label="Main">
         <a className="btn nav-link" href={paths.pantry()}>Pantry</a>
+        <a className="btn nav-link" href={paths.shopping()}>Shopping list</a>
         <a className="btn primary" href={paths.newRecipe()}>Add recipe</a>
       </nav>
     </header>

@@ -33,6 +33,14 @@ export function toggleLow(p: Pantry, id: string): Pantry {
   return { have: p.have, low: p.low.includes(id) ? p.low.filter((x) => x !== id) : [...p.low, id] };
 }
 
+// "Bought" on the shopping list: make sure the item is ticked and clear its Running low flag.
+export function markBought(p: Pantry, id: string): Pantry {
+  return {
+    have: p.have.includes(id) ? p.have : [...p.have, id],
+    low: p.low.filter((x) => x !== id),
+  };
+}
+
 // Clear pantry: untick everything and drop all Running low flags.
 export function clearPantry(): Pantry {
   return emptyPantry();
@@ -125,6 +133,7 @@ export function createPantryStore(storage: KeyValueStorage | null) {
     isMemoryOnly: (): boolean => memoryOnly || saveFailed,
     toggleHave: (id: string) => change((p) => toggleHave(p, id)),
     toggleLow: (id: string) => change((p) => toggleLow(p, id)),
+    bought: (id: string) => change((p) => markBought(p, id)),
     clear: () => change(() => clearPantry()),
     // Called when the "storage" event says another tab changed the pantry.
     refresh: (): Pantry => {

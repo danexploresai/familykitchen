@@ -1,11 +1,12 @@
 // A tiny hash router (no router package). The page address after the # says which screen to show:
-//   #/  home      #/pantry  pantry finder      #/new  add a recipe      #/recipe/<id>  one recipe      #/edit/<id>  change a recipe
+//   #/  home      #/pantry  pantry finder      #/shopping  shopping list     #/new  add a recipe      #/recipe/<id>  one recipe      #/edit/<id>  change a recipe
 import { useEffect, useState } from "react";
 
 export type Route =
   | { name: "home" }
   | { name: "new" }
   | { name: "pantry" }
+  | { name: "shopping" }
   | { name: "recipe"; id: string }
   | { name: "edit"; id: string }
   | { name: "not-found" };
@@ -17,6 +18,7 @@ export function parseRoute(hash: string): Route {
   if (parts.length === 0) return { name: "home" };
   if (parts.length === 1 && parts[0] === "new") return { name: "new" };
   if (parts.length === 1 && parts[0] === "pantry") return { name: "pantry" };
+  if (parts.length === 1 && parts[0] === "shopping") return { name: "shopping" };
   if (parts.length === 2 && (parts[0] === "recipe" || parts[0] === "edit")) {
     try {
       return { name: parts[0], id: decodeURIComponent(parts[1]) };
@@ -32,6 +34,7 @@ export const paths = {
   home: () => "#/",
   newRecipe: () => "#/new",
   pantry: () => "#/pantry",
+  shopping: () => "#/shopping",
   recipe: (id: string) => `#/recipe/${encodeURIComponent(id)}`,
   edit: (id: string) => `#/edit/${encodeURIComponent(id)}`,
 };

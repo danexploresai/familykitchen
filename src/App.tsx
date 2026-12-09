@@ -7,6 +7,7 @@ import Home from "./pages/Home";
 import Pantry from "./pages/Pantry";
 import RecipeForm from "./pages/RecipeForm";
 import RecipePage from "./pages/RecipePage";
+import Shopping from "./pages/Shopping";
 import { navigate, paths, searchAllowed, useRoute } from "./router";
 import { makeSamples, SAMPLES_FLAG, shouldAddSamples } from "./samples";
 import { loadRecipes, saveRecipes, type Recipe } from "./storage";
@@ -123,6 +124,8 @@ export default function App() {
     }
   } else if (route.name === "pantry") {
     screen = <Pantry recipes={recipes} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} />;
+  } else if (route.name === "shopping") {
+    screen = <Shopping recipes={recipes} extra={extra} />;
   } else if (route.name === "home") {
     screen = <Home recipes={recipes} query={query} onToggleFavorite={(id) => void toggleFavorite(id)} />;
   } else {

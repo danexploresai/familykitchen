@@ -172,3 +172,12 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
 .low-btn { min-height: 48px; padding: 0 12px; font-size: 0.92rem; flex: 0 0 auto; }
 .low-btn[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); }
 .card-note { display: block; margin-top: 4px; color: var(--warn); font-size: 0.88rem; font-weight: 600; }
+
+/* Shopping list page and "I cooked this" */
+.shop-list { margin: 12px 0; }
+.shop-item { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 10px 14px; margin-bottom: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.shop-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.shop-item button { flex: 0 0 auto; min-width: 96px; }
+.cooked-box { margin: 12px 0; }
+.cooked-box > button { width: 100%; }
+.cooked-box p { margin: 8px 0 0; }

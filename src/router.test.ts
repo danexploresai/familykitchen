@@ -38,3 +38,11 @@ describe("searchAllowed", () => {
     expect(searchAllowed({ name: "not-found" })).toBe(true);
   });
 });
+
+describe("shopping route", () => {
+  it("knows the shopping list page", () => {
+    expect(parseRoute("#/shopping")).toEqual({ name: "shopping" });
+    expect(paths.shopping()).toBe("#/shopping");
+    expect(parseRoute("#/shopping/x")).toEqual({ name: "not-found" });
+  });
+});
