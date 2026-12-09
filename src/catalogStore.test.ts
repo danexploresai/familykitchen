@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  addCategory, addFromForm, addItem, CATALOG_KEY, categoryItemCount, createCatalogStore, deleteCategory, deleteItem,
-  effectiveIngredients, emptyCatalog, forgetItems, groupedCatalog, loadCatalog, MAX_ITEMS, resetToDefault,
+  absorbRecipeItems, addCategory, addFromForm, addItem, CATALOG_KEY, categoryItemCount, createCatalogStore, deleteCategory, deleteItem,
+  effectiveIngredients, emptyCatalog, forgetIfSaved, forgetItems, groupedCatalog, loadCatalog, MAX_ITEMS, resetToDefault,
   restoreDefaults,
 } from "./catalogStore";
 import { INGREDIENTS } from "./ingredients";
-import { loadPantry, PANTRY_KEY } from "./pantryStore";
+import { createPantryStore, loadPantry, PANTRY_KEY } from "./pantryStore";
 import { isRecipe } from "./storage";
 import type { Catalog, CatalogRecipe, CatalogResult } from "./types";
 
@@ -312,5 +312,64 @@ describe("Add new ingredient in the recipe form", () => {
     expect(back.ingredient.category).toBe("Fruit");
     expect(back.catalog.items).toEqual([]);
     expect(addFromForm(gone, recipes, "  ").ok).toBe(false);
+  });
+});
+
+describe("ingredients that live only inside recipes", () => {
+  it("are copied into the list and stay when no recipe uses them", () => {
+    const storage = fakeStorage();
+    const store = createCatalogStore(storage);
+    store.addCategory([], "Japanese");
+    store.absorb(recipes);
+    expect(store.get()).toMatchObject({ items: [furikake], categories: ["My ingredients", "Japanese"] });
+    expect(ids(createCatalogStore(storage).get(), [])).toContain("furikake");
+    const writes = storage.writes;
+    store.absorb(recipes);
+    expect(storage.writes).toBe(writes); // nothing new, nothing written
+  });
+
+  it("do not come back after Delete or Reset", () => {
+    const store = createCatalogStore(fakeStorage());
+    store.absorb(recipes);
+    store.deleteItem([], "furikake");
+    // A leftover entry that the recipe does not use is not copied.
+    store.absorb([{ title: "Old", ingredients: ["rice"], customIngredients: [furikake] }]);
+    expect(ids(store.get(), [])).not.toContain("furikake");
+    store.absorb(recipes);
+    store.resetToDefault([]);
+    store.absorb([]);
+    expect(ids(store.get(), [])).not.toContain("furikake");
+  });
+
+  it("skips built-ins and entries the saved list would refuse", () => {
+    const customIngredients = [
+      { id: "egg", name: "Egg", category: "My ingredients" },
+      { id: "long", name: "x".repeat(61), category: "My ingredients" },
+    ];
+    const c = emptyCatalog();
+    expect(absorbRecipeItems(c, [{ title: "A", ingredients: ["egg", "long"], customIngredients }])).toBe(c);
+  });
+
+  it("never writes over damaged or blocked data", () => {
+    const storage = fakeStorage({ [CATALOG_KEY]: "{nonsense" });
+    createCatalogStore(storage).absorb(recipes);
+    expect(storage.writes).toBe(0);
+    const blocked = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("written"); } };
+    expect(() => createCatalogStore(blocked).absorb(recipes)).not.toThrow();
+  });
+});
+
+describe("ticks after a delete", () => {
+  const pantryText = JSON.stringify({ have: ["onion"], low: ["onion"] });
+
+  it("are dropped when the list change was saved, kept when it was not", () => {
+    for (const [start, have] of [[{}, []], [{ [CATALOG_KEY]: "{nonsense" }, ["onion"]]] as const) {
+      const storage = fakeStorage({ [PANTRY_KEY]: pantryText, ...start });
+      const catalog = createCatalogStore(storage);
+      const pantry = createPantryStore(storage);
+      catalog.deleteItem([], "onion");
+      expect(forgetIfSaved(catalog, pantry, ["onion"]).have).toEqual(have);
+      expect(loadPantry(storage).pantry.have).toEqual(have);
+    }
   });
 });

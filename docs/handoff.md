@@ -32,3 +32,9 @@ Independent review plus a check after every milestone: 204 automatic tests pass,
 - Keyboard focus after Delete and Bought; skip past the long ingredient list on the form.
 - Stricter checks on imported files; handle a recipe deleted in another tab mid-edit.
 - Buy sizes, exact pantry amounts, ingredient substitutes, meal planner, ratings, phone access via hosting.
+
+## New: edit your pantry (2026-12-09)
+- Pantry page, "Edit pantry": add or delete categories and items, Restore defaults, Reset to default pantry.
+- Export now includes your ingredient list. Importing a new backup replaces the list.
+- **Before updating the live site:** open it and press Export. Then run `npm run build` and upload `dist\` to Cloudflare again.
+- **Real-world test:** add "Furikake", delete one item you never use, close and reopen the browser. Both should hold and no recipe should change.

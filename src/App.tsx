@@ -63,11 +63,14 @@ export default function App() {
       return [];
     }
     setLoadError("");
+    // Keep older recipe-only ingredients in the list (done here, where the recipes are freshly read).
+    catalogStore.absorb(r.value.recipes);
+    setCatalog(catalogStore.get());
     setRecipes(r.value.recipes);
     setDropped(r.value.dropped);
     setLoaded(true);
     return r.value.recipes;
-  }, []);
+  }, [catalogStore]);
 
   // When the page opens: read recipes, and on the very first run add the 3 samples.
   useEffect(() => {

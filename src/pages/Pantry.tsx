@@ -4,7 +4,7 @@
 // The matching is in logic.ts and the saving is in pantryStore.ts and catalogStore.ts; this file only
 // connects them to buttons.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATALOG_KEY, deleteCategory, deleteItem, resetToDefault, sharedCatalogStore } from "../catalogStore";
+import { CATALOG_KEY, deleteCategory, deleteItem, forgetIfSaved, resetToDefault, sharedCatalogStore } from "../catalogStore";
 import { AddName, ConfirmBox } from "../components/PantryEdit";
 import RecipeCard from "../components/RecipeCard";
 import { isAssumed } from "../ingredients";
@@ -149,7 +149,7 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
       const result = question.run(fresh);
       onCatalogChange();
       if (!result.ok) return say(question.where, result.error, true);
-      setFull(store.forget(result.removedIds)); // removed items lose their tick and Running low
+      setFull(forgetIfSaved(catalogStore, store, result.removedIds)); // removed items lose tick and Running low
       say("top", "Done. Your ingredient list was updated.");
     });
   }

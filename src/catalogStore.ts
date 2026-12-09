@@ -2,7 +2,7 @@
 // Plain functions, no React, so Vitest can check them. Only the differences from the built-in list are saved.
 // None of the functions change what they are given; they return a new Catalog.
 import { INGREDIENTS, isAssumed } from "./ingredients";
-import { browserStorage, type KeyValueStorage } from "./pantryStore";
+import { browserStorage, type KeyValueStorage, type Pantry, type PantryStore } from "./pantryStore";
 import type { Catalog, CatalogRecipe, CatalogResult, CategoryGroup, FormAddResult, Ingredient, ResetResult } from "./types";
 import { CUSTOM_CATEGORY, slugify } from "./validation";
 
@@ -13,7 +13,7 @@ export const MAX_NAME = 60;
 export const MAX_ID = 200; // the same limit the pantry uses
 export const MAX_ITEMS = 2000;
 export const MAX_CATEGORIES = 200;
-const MAX_TEXT = 1_000_000; // saved text longer than this is not ours
+export const MAX_TEXT = 1_000_000; // saved text longer than this is not ours
 
 const BUILT_IN_IDS = new Set(INGREDIENTS.map((i) => i.id));
 const BUILT_IN_CATEGORIES = [...new Set(INGREDIENTS.map((i) => i.category))];
@@ -181,6 +181,40 @@ export function addFromForm(catalog: Catalog, recipes: CatalogRecipe[], name: st
   return { ok: true, catalog: added.catalog, ingredient, isNew: true };
 }
 
+// Ingredients that live only inside saved recipes (added before the ingredient list could be edited)
+// are copied into the list, so they stay when no recipe uses them any more. Only ones a recipe really
+// uses are copied: Dan can only delete unused ones, so this never brings back something he deleted.
+// Returns the same catalog when there is nothing to copy.
+export function absorbRecipeItems(catalog: Catalog, recipes: CatalogRecipe[]): Catalog {
+  const have = new Set([...BUILT_IN_IDS, ...catalog.items.map((i) => i.id)]);
+  const listed = new Set([...BUILT_IN_CATEGORIES, ...catalog.categories].map(nameKey));
+  const items: Ingredient[] = [];
+  const categories: string[] = [];
+  for (const r of recipes) {
+    const uses = new Set(r.ingredients);
+    for (const { id, name, category } of r.customIngredients) {
+      // Skip anything the saved list would refuse (see parseCatalog).
+      if (!uses.has(id) || have.has(id) || !isItem({ id, name, category })) continue;
+      if (catalog.items.length + items.length >= MAX_ITEMS) break;
+      have.add(id);
+      items.push({ id, name, category });
+      if (!listed.has(nameKey(category)) && catalog.categories.length + categories.length < MAX_CATEGORIES) {
+        listed.add(nameKey(category));
+        categories.push(category);
+      }
+    }
+  }
+  if (items.length === 0) return catalog;
+  // These categories go before Dan's own, which is where the screen already showed them.
+  return { ...catalog, categories: [...categories, ...catalog.categories], items: [...catalog.items, ...items] };
+}
+
+// When items are removed, drop their ticks too. Not when the list change can't be saved: the item
+// will be back next time, and should still be ticked then.
+export function forgetIfSaved(catalog: CatalogStore, pantry: PantryStore, ids: string[]): Pantry {
+  return catalog.isMemoryOnly() ? pantry.get() : pantry.forget(ids);
+}
+
 // ---- Deleting ----
 
 // The reason these items can't be deleted, or undefined when they can.
@@ -331,7 +365,9 @@ export function loadCatalog(storage: KeyValueStorage | null): { catalog: Catalog
 export function saveCatalog(storage: KeyValueStorage | null, c: Catalog): boolean {
   if (!storage) return false;
   try {
-    storage.setItem(CATALOG_KEY, JSON.stringify(c));
+    const text = JSON.stringify(c);
+    if (text.length > MAX_TEXT) return false; // it would be refused on the next read
+    storage.setItem(CATALOG_KEY, text);
     return true;
   } catch {
     return false;
@@ -377,6 +413,17 @@ export function createCatalogStore(storage: KeyValueStorage | null) {
       return result;
     },
     get: (): Catalog => current,
+    // Import: put a whole (already checked) catalog in place of the current one.
+    replace: (next: Catalog): void => {
+      refresh();
+      keep(next);
+    },
+    // Called with freshly read recipes. Saves only when something was copied.
+    absorb: (recipes: CatalogRecipe[]): void => {
+      const before = refresh();
+      const next = absorbRecipeItems(before, recipes);
+      if (next !== before) keep(next);
+    },
     status: (): CatalogStatus => status,
     // True when changes are not being remembered.
     isMemoryOnly: (): boolean => status !== "ok" || saveFailed,

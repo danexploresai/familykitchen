@@ -1,9 +1,12 @@
+/// <reference types="vite/client" />
 // Run with: npm test
 // This import adds IndexedDB and its helper classes (IDBRequest, IDBObjectStore...) as globals.
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backupFileName, countWord, exportBackup, importBackup, importMessage, parseBackup } from "./backup";
+import { CATALOG_KEY, createCatalogStore, effectiveIngredients, emptyCatalog, MAX_ITEMS } from "./catalogStore";
+import headers from "../public/_headers?raw";
 import { COOKED_KEY, MAX_COOKED, createCookedStore } from "./cookedStore";
 import { PANTRY_KEY, createPantryStore, type KeyValueStorage } from "./pantryStore";
 import { announceRecipesChanged, onRecipesChanged } from "./sync";
@@ -310,5 +313,82 @@ describe("read-failure wording", () => {
     expect(!read.ok && read.error).not.toMatch(/Nothing was saved/);
     expect(describeError(new Error("x"))).toMatch(/Nothing was saved/);
     vi.unstubAllGlobals();
+  });
+});
+
+// ---- Version 3: the ingredient list (catalog) inside the file ----
+
+const catalog = {
+  deleted: ["onion", "egg"], deletedCategories: ["Fruit"], categories: ["Japanese"],
+  items: [{ id: "nori", name: "Nori", category: "Japanese" }],
+};
+const mine = { ...emptyCatalog(), categories: ["Mine"] };
+
+// Stores over one fake browser that already has its own ingredient list.
+function withCatalog(text = JSON.stringify(mine)) {
+  const storage = fakeStorage();
+  storage.data.set(CATALOG_KEY, text);
+  return { storage, stores: { ...makeStores(storage), catalog: createCatalogStore(storage) } };
+}
+
+describe("backup version 3", () => {
+  it("replaces the ingredient list, and a deleted built-in an imported recipe uses is listed", async () => {
+    const { storage, stores } = withCatalog();
+    const file = exportBackup([recipe(1)], pantry, cooked, catalog);
+    expect(JSON.parse(file).version).toBe(3);
+    const result = await importBackup(file, stores);
+    expect(result.ok && result.value.catalogRestored).toBe(true);
+    expect(result.ok && importMessage(result.value)).toContain("the ingredient list");
+    expect(JSON.parse(storage.data.get(CATALOG_KEY)!)).toEqual(catalog);
+    const ids = effectiveIngredients(stores.catalog.get(), [recipe(1)]).map((i) => i.id);
+    expect(ids).toEqual(expect.arrayContaining(["egg", "milk", "nori"]));
+    expect(ids).not.toContain("onion");
+  });
+
+  it("version 1 and 2 files leave the ingredient list as it is", async () => {
+    for (const version of [1, 2]) {
+      const { stores } = withCatalog();
+      const file = JSON.stringify({ app: "recipe-finder", version, recipes: [recipe(1)], catalog });
+      expect((await importBackup(file, stores)).ok).toBe(true);
+      expect(stores.catalog.get()).toEqual(mine);
+    }
+  });
+
+  const big = Array.from({ length: MAX_ITEMS + 1 }, (_, n) => ({ id: `i${n}`, name: "x", category: "Fruit" }));
+  // Within the count and length limits, but each of these characters takes 6 in the saved text.
+  const wide = "a" + String.fromCharCode(1).repeat(59);
+  const heavy = big.slice(0, MAX_ITEMS).map((i) => ({ ...i, name: wide, category: wide }));
+  for (const [name, bad] of [
+    ["not an object", 5],
+    ["a missing list", { items: [] }],
+    ["a long name", { ...catalog, categories: ["x".repeat(61)] }],
+    ["too many items", { ...catalog, items: big }],
+    ["too much text", { ...catalog, items: heavy }],
+  ] as const) {
+    it(`a catalog with ${name} refuses the whole file`, async () => {
+      await saveRecipes([recipe(9)]);
+      const { storage, stores } = withCatalog();
+      const before = [...storage.data];
+      const file = JSON.stringify({ app: "recipe-finder", version: 3, recipes: [recipe(1)], pantry, catalog: bad });
+      const result = await importBackup(file, stores);
+      expect(!result.ok && result.error).toMatch(/ingredient list/);
+      expect(await savedIds()).toEqual(["r9"]);
+      expect([...storage.data]).toEqual(before);
+    });
+  }
+
+  it("does not write over a damaged saved list, and says it was not saved", async () => {
+    const { storage, stores } = withCatalog("{nonsense");
+    const result = await importBackup(exportBackup([recipe(1)], pantry, cooked, catalog), stores);
+    expect(result.ok && result.value.localSaved).toBe(false);
+    expect(storage.data.get(CATALOG_KEY)).toBe("{nonsense");
+  });
+});
+
+describe("security headers", () => {
+  it("allow only the app's own scripts and no framing", () => {
+    expect(headers).toContain("script-src 'self';");
+    expect(headers).toContain("frame-ancestors 'none'");
+    expect(headers).not.toContain("unsafe-");
   });
 });

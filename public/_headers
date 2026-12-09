@@ -1,0 +1,5 @@
+# Security headers for Cloudflare static assets. Vite copies this file into dist\ unchanged.
+# Only the app's own files may run; photos are data: images. No other site may put the app in a frame.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff

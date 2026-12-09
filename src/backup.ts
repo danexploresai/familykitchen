@@ -1,25 +1,29 @@
 // Export everything to one JSON file, and import it back.
 // The file holds: recipes (with photos and favorites, from IndexedDB), the pantry (ticks and Running low),
-// and the cooked history. The shopping list is worked out from those three, so it has nothing of its own to save.
+// the changes to the ingredient list (catalog), and the cooked history. The shopping list is worked out from those three, so it has nothing of its own to save.
 //
 // Import rules (decided in milestone 7):
 // - The whole file is checked first. If anything is wrong, NOTHING is changed.
 // - Recipes: merged by id. A recipe in the file replaces the saved one with the same id; other saved recipes stay.
 // - Pantry: the file's pantry REPLACES the saved pantry (it is one set of ticks, so a restore means "as it was").
 // - Cooked: merged by recipe id. The file's count and date win for recipes in the file; others keep their history.
-// - Version 1 files (recipes only, from milestone 1) still import; pantry and cooked are left as they are.
+// - Catalog (version 3): the file's catalog REPLACES the saved one, like the pantry. Damaged or oversized
+//   catalog data refuses the file. A damaged saved catalog is never overwritten.
+// - Version 1 and 2 files leave the catalog as it is (version 1 also leaves pantry and cooked).
 // - Cooked counts must be whole numbers, 0 or more. A negative, fractional or non-number count refuses the file.
 //   A count above MAX_COOKED is cut down to MAX_COOKED. A count of 0 is dropped (same as a recipe never cooked).
+import { MAX_TEXT, parseCatalog, type CatalogStore } from "./catalogStore";
 import { localDate, sanitizeCooked, type Cooked, type CookedStore } from "./cookedStore";
 import { sanitizePantry, type Pantry, type PantryStore } from "./pantryStore";
 import { isRecipe, saveRecipes, upgradeRecipe, type Recipe, type Result } from "./storage";
+import type { Catalog } from "./types";
 
 export const BACKUP_APP = "recipe-finder";
-export const BACKUP_VERSION = 2; // 2 = adds pantry and cooked
+export const BACKUP_VERSION = 3; // 2 = adds pantry and cooked, 3 = adds the catalog
 const OLDEST_READABLE_VERSION = 1;
 
-// What a checked file holds. pantry / cooked are null when the file has none (old files).
-export type ParsedBackup = { recipes: Recipe[]; pantry: Pantry | null; cooked: Cooked | null };
+// What a checked file holds. pantry / cooked / catalog are null when the file has none (old files).
+export type ParsedBackup = { recipes: Recipe[]; pantry: Pantry | null; cooked: Cooked | null; catalog: Catalog | null };
 
 // The download name, using the local date (not UTC, which can be tomorrow in the evening).
 export function backupFileName(now: Date = new Date()): string {
@@ -35,12 +39,13 @@ export function countWord(n: number, one: string, many: string): string {
 export type ImportSummary = {
   recipes: number;
   pantryRestored: boolean;
+  catalogRestored?: true; // the ingredient list came from the file
   cookedEntries: number;
-  localSaved: boolean; // false if the pantry / cooked could not be written to this browser's storage
+  localSaved: boolean; // false if the pantry / list / cooked could not be written to this browser's storage
 };
 
-// Turn everything into the text of a backup file. pantry and cooked are optional (tests, old callers).
-export function exportBackup(recipes: Recipe[], pantry?: Pantry, cooked?: Cooked): string {
+// Turn everything into the text of a backup file. The other parts are optional (tests, old callers).
+export function exportBackup(recipes: Recipe[], pantry?: Pantry, cooked?: Cooked, catalog?: Catalog): string {
   return JSON.stringify({
     app: BACKUP_APP,
     version: BACKUP_VERSION,
@@ -48,6 +53,7 @@ export function exportBackup(recipes: Recipe[], pantry?: Pantry, cooked?: Cooked
     recipes,
     ...(pantry ? { pantry } : {}),
     ...(cooked ? { cooked } : {}),
+    ...(catalog ? { catalog } : {}),
   });
 }
 
@@ -112,7 +118,7 @@ export function parseBackup(text: string): Result<ParsedBackup> {
     return { ok: false, error: "The backup lists the same recipe twice. Nothing was imported." };
   }
 
-  // Pantry and cooked: only version 2 files have them. A missing part is fine; a damaged part refuses the file.
+  // Pantry and cooked: version 2 and later. Catalog: version 3. A missing part is fine; a damaged part refuses the file.
   let pantry: Pantry | null = null;
   let cooked: Cooked | null = null;
   if (file.version >= 2) {
@@ -127,26 +133,39 @@ export function parseBackup(text: string): Result<ParsedBackup> {
       cooked = c;
     }
   }
-  return { ok: true, value: { recipes: items as Recipe[], pantry, cooked } };
+  let catalog: Catalog | null = null;
+  if (file.version >= 3 && file.catalog !== undefined) {
+    catalog = parseCatalog(file.catalog);
+    if (!catalog || JSON.stringify(catalog).length > MAX_TEXT) {
+      return { ok: false, error: "The ingredient list in the file is damaged or too big. Nothing was imported." };
+    }
+  }
+  return { ok: true, value: { recipes: items as Recipe[], pantry, cooked, catalog } };
 }
 
 // Check the file text, then restore it. Order matters:
 // 1. check everything (nothing saved if wrong); 2. save the recipes in one transaction (all or nothing);
-// 3. only after that, write the pantry and cooked history. If step 2 fails, nothing at all has changed.
-// If step 3 cannot write (storage blocked), localSaved is false and the page shows its usual warning.
+// 3. only after that, write the catalog, pantry and cooked history. If step 2 fails, nothing at all has changed.
+// If step 3 cannot write (storage blocked or catalog damaged), localSaved is false and the page shows its usual warning.
 export async function importBackup(
   text: string,
-  stores: { pantry: PantryStore; cooked: CookedStore } | null = null,
+  stores: { pantry: PantryStore; cooked: CookedStore; catalog?: CatalogStore } | null = null,
 ): Promise<Result<ImportSummary>> {
   const parsed = parseBackup(text);
   if (!parsed.ok) return parsed;
-  const { recipes, pantry, cooked } = parsed.value;
+  const { recipes, pantry, cooked, catalog } = parsed.value;
 
   const saved = await saveRecipes(recipes);
   if (!saved.ok) return saved;
 
   let localSaved = true;
+  let catalogRestored = false;
   if (stores) {
+    if (catalog && stores.catalog) {
+      stores.catalog.replace(catalog);
+      catalogRestored = true;
+      if (stores.catalog.isMemoryOnly()) localSaved = false;
+    }
     if (pantry) {
       stores.pantry.replace(pantry);
       if (stores.pantry.isMemoryOnly()) localSaved = false;
@@ -161,6 +180,7 @@ export async function importBackup(
     value: {
       recipes: saved.value,
       pantryRestored: pantry !== null && stores !== null,
+      ...(catalogRestored ? { catalogRestored: true as const } : {}),
       cookedEntries: cooked && stores ? Object.keys(cooked.counts).length : 0,
       localSaved,
     },
@@ -171,6 +191,7 @@ export async function importBackup(
 export function importMessage(v: ImportSummary): string {
   const parts = [countWord(v.recipes, "recipe", "recipes")];
   if (v.pantryRestored) parts.push("the pantry");
+  if (v.catalogRestored) parts.push("the ingredient list");
   if (v.cookedEntries > 0) parts.push(`cooked history for ${countWord(v.cookedEntries, "recipe", "recipes")}`);
-  return `Imported ${parts.join(", ")}.` + (v.localSaved ? "" : " The pantry or cooked history could not be saved in this browser, so it will be forgotten when you close the page.");
+  return `Imported ${parts.join(", ")}.` + (v.localSaved ? "" : " The pantry, ingredient list or cooked history could not be saved in this browser, so it will be forgotten when you close the page.");
 }

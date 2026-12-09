@@ -85,3 +85,13 @@ No must-fix found.
 - Whether the photos really come from the stated pages and licences (no web lookup made; credits checked against log.md only).
 - The production build in a browser (dev server only); a real phone; browsers other than Chrome.
 - Note: port 5190 already had a recipe-finder dev server running from an earlier session; the review used its own server on 5191 and stopped it afterwards.
+
+## Pantry editing update (2026-12-09)
+app-reviewer, one round: no must-fix. 253 tests and build pass. 13 of 13 runnable Done means lines pass in a real browser with the security headers applied; the real-world test is Dan's. Bad backup files were refused with nothing changed.
+
+Small items left (not fixed):
+- An old "Added ..." message can stay beside a refusal on the Pantry page.
+- Typing a deleted built-in category's name says "added at the bottom", but it returns to its old place.
+- A damaged saved ingredient list can only be repaired by clearing the site's data.
+- Import has no catch-all error message.
+- Names inside an imported recipe have no length limit.

@@ -1,6 +1,7 @@
 // Export / Import: saves everything to one file and restores it. Messages are on the page (no pop-ups).
 import { useRef, useState } from "react";
 import { backupFileName, exportBackup, importBackup, importMessage, countWord } from "../backup";
+import { sharedCatalogStore } from "../catalogStore";
 import { sharedCookedStore } from "../cookedStore";
 import { sharedPantryStore } from "../pantryStore";
 import { loadRecipes } from "../storage";
@@ -26,7 +27,14 @@ export default function BackupPanel({ onImported }: Props) {
     try {
       const loaded = await loadRecipes();
       if (!loaded.ok) { say(`Could not read the recipes to export. ${loaded.error}`, true); return; }
-      const text = exportBackup(loaded.value.recipes, sharedPantryStore().refresh(), sharedCookedStore().refresh());
+      // A list that could not be read is left out, so importing this file never replaces a good one with it.
+      const catalogStore = sharedCatalogStore();
+      const catalog = catalogStore.refresh();
+      const hasList = catalogStore.status() === "ok";
+      const text = exportBackup(
+        loaded.value.recipes, sharedPantryStore().refresh(), sharedCookedStore().refresh(),
+        hasList ? catalog : undefined,
+      );
       const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
@@ -35,7 +43,7 @@ export default function BackupPanel({ onImported }: Props) {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      say(`Saved a backup with ${countWord(loaded.value.recipes.length, "recipe", "recipes")}, your pantry and your cooked history. Look in your downloads.`);
+      say(`Saved a backup with ${countWord(loaded.value.recipes.length, "recipe", "recipes")}, your pantry and your cooked history${hasList ? ", and your ingredient list changes" : ". Your ingredient list changes could not be read, so they are not in it"}. Look in your downloads.`, !hasList);
     } catch {
       say("The backup could not be saved. Try again.", true);
     } finally {
@@ -55,7 +63,9 @@ export default function BackupPanel({ onImported }: Props) {
         say("That file could not be read. Nothing was imported.", true);
         return;
       }
-      const result = await importBackup(text, { pantry: sharedPantryStore(), cooked: sharedCookedStore() });
+      const result = await importBackup(text, {
+        pantry: sharedPantryStore(), cooked: sharedCookedStore(), catalog: sharedCatalogStore(),
+      });
       if (!result.ok) { say(result.error, true); return; }
       const v = result.value;
       say(importMessage(v), !v.localSaved);
@@ -69,8 +79,9 @@ export default function BackupPanel({ onImported }: Props) {
     <section className="page backup" aria-label="Backup">
       <h2>Backup</h2>
       <p className="muted">
-        Export saves your recipes, photos, favorites, pantry and cooked history to one file. Import puts a file back:
-        recipes that are in both are replaced by the file's copy, the pantry is replaced, and cooked history is merged.
+        Export saves your recipes, photos, favorites, pantry, ingredient list changes and cooked history to one file.
+        Import puts a file back: recipes that are in both are replaced by the file's copy, the pantry and ingredient
+        list are replaced, and cooked history is merged. Older backups leave the ingredient list as it is.
       </p>
       <div className="backup-buttons">
         <button type="button" className="btn primary" disabled={busy} onClick={() => void doExport()}>Export recipes</button>
