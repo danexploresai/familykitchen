@@ -66,6 +66,11 @@ export type CatalogResult =
   | { ok: true; catalog: Catalog; removedIds: string[] }
   | { ok: false; error: string; recipeNames?: string[] };
 
+// The answer to "Add new ingredient" in the recipe form. isNew is false when it was already listed.
+export type FormAddResult =
+  | { ok: true; catalog: Catalog; ingredient: Ingredient; isNew: boolean }
+  | { ok: false; error: string };
+
 export type ResetResult = {
   catalog: Catalog;
   removedIds: string[];

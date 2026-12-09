@@ -1,6 +1,7 @@
 // The app shell: loads the saved recipes, picks the screen from the page address (router.ts),
 // and passes data down. Real work is in storage.ts, validation.ts and the pages.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CATALOG_KEY, groupedCatalog, sharedCatalogStore } from "./catalogStore";
 import BackupPanel from "./components/BackupPanel";
 import Header from "./components/Header";
 import { toggleFavoriteSaved } from "./home";
@@ -13,7 +14,6 @@ import { navigate, paths, searchAllowed, useRoute } from "./router";
 import { makeSamples, SAMPLE_PHOTOS_FLAG, SAMPLES_FLAG, samplesNeedingPhotos, shouldAddSamples } from "./samples";
 import { loadRecipes, saveRecipes, type Recipe } from "./storage";
 import { announceRecipesChanged, onRecipesChanged } from "./sync";
-import { collectCustomIngredients } from "./validation";
 
 // localStorage can be blocked, so both of these are wrapped in try (patterns.md).
 function samplesAlreadyAdded(): boolean {
@@ -41,6 +41,18 @@ export default function App() {
   const [favError, setFavError] = useState("");
   const [dataVersion, setDataVersion] = useState(0); // goes up after an import; used as a key so pages re-read
   const togglingIds = useRef(new Set<string>()); // recipes whose heart is being saved right now
+
+  // Dan's changes to the ingredient list. Re-read when another tab saves them.
+  const catalogStore = sharedCatalogStore();
+  const [catalog, setCatalog] = useState(() => catalogStore.refresh());
+  const catalogChanged = () => setCatalog(catalogStore.get());
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CATALOG_KEY || e.key === null) setCatalog(catalogStore.refresh());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [catalogStore]);
 
   // Read all recipes from storage into the screen. Returns the list it read.
   const reload = useCallback(async (): Promise<Recipe[]> => {
@@ -111,7 +123,9 @@ export default function App() {
     announceRecipesChanged();
   }
 
-  const extra = collectCustomIngredients(recipes);
+  // The one ingredient list every screen uses: by category, and flat.
+  const groups = useMemo(() => groupedCatalog(catalog, recipes), [catalog, recipes]);
+  const ingredients = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
   // After a save or delete: re-read first, so the next screen already shows the change.
   async function goAfter(hash: string) {
@@ -163,20 +177,20 @@ export default function App() {
   if (!loaded) {
     screen = <main className="page"><p className="muted">Loading recipes...</p></main>;
   } else if (route.name === "new") {
-    screen = <RecipeForm key="new" recipe={null} knownCustom={extra} onSaved={(id) => void goAfter(paths.recipe(id))} />;
+    screen = <RecipeForm key="new" recipe={null} recipes={recipes} groups={groups} onCatalogChange={catalogChanged} onSaved={(id) => void goAfter(paths.recipe(id))} />;
   } else if (route.name === "edit" || route.name === "recipe") {
     const recipe = recipes.find((r) => r.id === route.id);
     if (!recipe) {
       screen = <NotFound text="That recipe was not found. It may have been deleted." />;
     } else if (route.name === "edit") {
-      screen = <RecipeForm key={recipe.id} recipe={recipe} knownCustom={extra} onSaved={(id) => void goAfter(paths.recipe(id))} />;
+      screen = <RecipeForm key={recipe.id} recipe={recipe} recipes={recipes} groups={groups} onCatalogChange={catalogChanged} onSaved={(id) => void goAfter(paths.recipe(id))} />;
     } else {
-      screen = <RecipePage key={`${recipe.id}-${dataVersion}`} recipe={recipe} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} onDeleted={() => void goHomeAfterDelete(recipe.id)} />;
+      screen = <RecipePage key={`${recipe.id}-${dataVersion}`} recipe={recipe} extra={ingredients} onToggleFavorite={(id) => void toggleFavorite(id)} onDeleted={() => void goHomeAfterDelete(recipe.id)} />;
     }
   } else if (route.name === "pantry") {
-    screen = <Pantry key={dataVersion} recipes={recipes} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} />;
+    screen = <Pantry key={dataVersion} recipes={recipes} groups={groups} onCatalogChange={catalogChanged} onToggleFavorite={(id) => void toggleFavorite(id)} />;
   } else if (route.name === "shopping") {
-    screen = <Shopping key={dataVersion} recipes={recipes} extra={extra} />;
+    screen = <Shopping key={dataVersion} recipes={recipes} ingredients={ingredients} />;
   } else if (route.name === "home") {
     screen = <Home recipes={recipes} query={query} onToggleFavorite={(id) => void toggleFavorite(id)} />;
   } else {

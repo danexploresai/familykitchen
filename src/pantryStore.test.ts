@@ -173,3 +173,28 @@ describe("storage problems", () => {
     expect(savePantry(fakeStorage(), emptyPantry())).toBe(true);
   });
 });
+
+describe("after a failed save", () => {
+  it("stops writing, so another tab's ticks are not overwritten", () => {
+    const data = new Map<string, string>();
+    const shared = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    let full = false;
+    const forA = {
+      getItem: shared.getItem,
+      setItem: (k: string, v: string) => {
+        if (full) throw new Error("full");
+        shared.setItem(k, v);
+      },
+    };
+    const a = createPantryStore(forA);
+    const b = createPantryStore(shared);
+    full = true;
+    a.toggleHave("rice");
+    b.toggleHave("egg");
+    full = false;
+    a.toggleHave("milk");
+    expect(loadPantry(shared).pantry.have).toEqual(["egg"]);
+    expect(a.get().have).toEqual(["rice", "milk"]);
+    expect(a.isMemoryOnly()).toBe(true);
+  });
+});

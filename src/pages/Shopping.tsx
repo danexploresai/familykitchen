@@ -12,10 +12,10 @@ import type { Ingredient } from "../types";
 
 type Props = {
   recipes: Recipe[];
-  extra: Ingredient[]; // ingredients Dan added to recipes himself
+  ingredients: Ingredient[]; // the whole ingredient list
 };
 
-export default function Shopping({ recipes, extra }: Props) {
+export default function Shopping({ recipes, ingredients }: Props) {
   const pantryStore = sharedPantryStore();
   const cookedStore = sharedCookedStore();
   // refresh() picks up changes made while this page was closed (it does nothing once saving has failed).
@@ -47,7 +47,7 @@ export default function Shopping({ recipes, extra }: Props) {
     setPantry(pantryStore.bought(id));
   };
 
-  const list = shoppingFor(recipes, pantry, cooked, extra);
+  const list = shoppingFor(recipes, pantry, cooked, ingredients);
 
   return (
     <main className="page">

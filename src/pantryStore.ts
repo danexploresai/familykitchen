@@ -107,6 +107,12 @@ export function visiblePantry(p: Pantry, validIds: ReadonlySet<string>): Pantry 
   return { have: p.have.filter((id) => validIds.has(id)), low: p.low.filter((id) => validIds.has(id)) };
 }
 
+// Drop the tick and "Running low" flag of items that were removed from the ingredient list.
+export function forgetItems(p: Pantry, ids: string[]): Pantry {
+  const gone = new Set(ids);
+  return { have: p.have.filter((id) => !gone.has(id)), low: p.low.filter((id) => !gone.has(id)) };
+}
+
 // A small object that holds the current pantry for the screen.
 // - Before every change it re-reads storage (another open tab may have changed it).
 // - Once a save has failed it stops re-reading and works from memory, so changes are not lost.
@@ -120,7 +126,8 @@ export function createPantryStore(storage: KeyValueStorage | null) {
   function change(update: (p: Pantry) => Pantry): Pantry {
     if (!memoryOnly) current = loadPantry(storage).pantry; // pick up changes from another tab
     current = update(current);
-    if (!savePantry(storage, current)) {
+    // After one failed save we stop writing: our copy may be missing another tab's changes.
+    if (!memoryOnly && !savePantry(storage, current)) {
       memoryOnly = true;
       saveFailed = true;
     }
@@ -135,6 +142,8 @@ export function createPantryStore(storage: KeyValueStorage | null) {
     toggleLow: (id: string) => change((p) => toggleLow(p, id)),
     bought: (id: string) => change((p) => markBought(p, id)),
     clear: () => change(() => clearPantry()),
+    // Items deleted from the list. change() re-reads storage first.
+    forget: (ids: string[]) => change((p) => forgetItems(p, ids)),
     // Import: put a whole (already checked) pantry in place of the current one.
     replace: (next: Pantry) => change(() => next),
     // Called when the "storage" event says another tab changed the pantry.

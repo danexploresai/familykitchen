@@ -2,9 +2,11 @@
 // Plain functions, no React, so Vitest can check them. Only the differences from the built-in list are saved.
 // None of the functions change what they are given; they return a new Catalog.
 import { INGREDIENTS, isAssumed } from "./ingredients";
-import { browserStorage, type KeyValueStorage, type Pantry } from "./pantryStore";
-import type { Catalog, CatalogRecipe, CatalogResult, CategoryGroup, Ingredient, ResetResult } from "./types";
+import { browserStorage, type KeyValueStorage } from "./pantryStore";
+import type { Catalog, CatalogRecipe, CatalogResult, CategoryGroup, FormAddResult, Ingredient, ResetResult } from "./types";
 import { CUSTOM_CATEGORY, slugify } from "./validation";
+
+export { forgetItems } from "./pantryStore";
 
 export const CATALOG_KEY = "recipe-finder-catalog";
 export const MAX_NAME = 60;
@@ -159,6 +161,26 @@ export function addItem(catalog: Catalog, recipes: CatalogRecipe[], category: st
   return { ok: true, catalog: { ...catalog, items: [...catalog.items, item] }, removedIds: [] };
 }
 
+// "Add new ingredient" in the recipe form. A name that is already listed is simply picked.
+// A deleted built-in goes back to its own category; anything new goes to "My ingredients".
+export function addFromForm(catalog: Catalog, recipes: CatalogRecipe[], name: string): FormAddResult {
+  const clean = cleanName(name);
+  const problem = checkName(clean);
+  if (problem) return { ok: false, error: problem };
+  const id = slugify(clean);
+  const same = (i: Ingredient) => i.id === id || nameKey(i.name) === nameKey(clean);
+  const listed = effectiveIngredients(catalog, recipes).find(same);
+  if (listed) return { ok: true, catalog, ingredient: listed, isNew: false };
+
+  const category = INGREDIENTS.find(same)?.category ?? CUSTOM_CATEGORY;
+  // Make the category first if it is not there (this fails harmlessly when it already is).
+  const withCategory = addCategory(catalog, recipes, category);
+  const added = addItem(withCategory.ok ? withCategory.catalog : catalog, recipes, category, clean);
+  if (!added.ok) return added;
+  const ingredient = effectiveIngredients(added.catalog, recipes).find(same)!;
+  return { ok: true, catalog: added.catalog, ingredient, isNew: true };
+}
+
 // ---- Deleting ----
 
 // The reason these items can't be deleted, or undefined when they can.
@@ -166,7 +188,7 @@ function refuseDelete(items: Ingredient[], recipes: CatalogRecipe[], what: strin
   const assumed = items.filter((i) => isAssumed(i.id));
   if (assumed.length > 0) {
     const names = assumed.map((i) => i.name).join(", ");
-    return { ok: false, error: `Can't delete ${what}: ${names} can't be deleted.` };
+    return { ok: false, error: `Can't delete ${what}. Always kept, because recipes assume you have them: ${names}.` };
   }
   const ids = new Set(items.map((i) => i.id));
   const recipeNames = recipes.filter((r) => r.ingredients.some((id) => ids.has(id))).map((r) => r.title);
@@ -243,12 +265,6 @@ export function resetToDefault(catalog: Catalog, recipes: CatalogRecipe[]): Rese
     keptItemNames: after.filter((i) => !BUILT_IN_IDS.has(i.id)).map((i) => i.name),
     keptCategoryNames: categories,
   };
-}
-
-// Drop the tick and "Running low" flag of items that were removed.
-export function forgetItems(pantry: Pantry, ids: string[]): Pantry {
-  const gone = new Set(ids);
-  return { have: pantry.have.filter((id) => !gone.has(id)), low: pantry.low.filter((id) => !gone.has(id)) };
 }
 
 // ---- Saving ----
@@ -355,6 +371,11 @@ export function createCatalogStore(storage: KeyValueStorage | null) {
   }
 
   return {
+    addFromForm: (recipes: CatalogRecipe[], name: string): FormAddResult => {
+      const result = addFromForm(refresh(), recipes, name);
+      if (result.ok && result.isNew) keep(result.catalog);
+      return result;
+    },
     get: (): Catalog => current,
     status: (): CatalogStatus => status,
     // True when changes are not being remembered.

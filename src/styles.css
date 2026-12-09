@@ -200,3 +200,11 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
 .backup-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
 .backup-buttons .btn { min-height: 48px; }
 .ok-note { padding: 12px 14px; border: 2px solid #1a7f37; border-radius: 8px; color: #14532d; background: #e8f5e9; }
+
+/* Editing the pantry list */
+.cat-head > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.cat-body { padding: 0 12px 10px; border-top: 1px solid var(--line); }
+.cat-body .pantry-items { padding: 0; }
+.cat-body .pantry-item:first-child { border-top: 0; }
+.pantry-tools { margin: 14px 0; padding: 0 12px 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.pantry-item .field-error, .pantry-item .confirm { flex: 1 1 100%; margin: 0 0 8px; }

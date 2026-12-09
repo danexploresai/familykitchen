@@ -1,26 +1,32 @@
 // The add / edit recipe form. It only collects what is typed, asks validation.ts if it is OK,
 // and then saves with storage.ts. If the save fails, everything typed stays on screen.
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { sharedCatalogStore } from "../catalogStore";
 import IngredientPicker from "../components/IngredientPicker";
 import { dataUrlBytes, shrinkPhoto } from "../photos";
 import { navigate, paths } from "../router";
 import { saveRecipes, type Recipe } from "../storage";
-import type { Ingredient } from "../types";
+import { INGREDIENTS } from "../ingredients";
+import type { CategoryGroup, Ingredient } from "../types";
 import { recipeFromForm } from "../recipeFromForm";
 import { RECIPE_CATEGORIES, validateRecipe, type FormErrors } from "../validation";
 
 type Props = {
   recipe: Recipe | null; // null = adding a new recipe
-  knownCustom: Ingredient[]; // ingredients added in any recipe so far
+  recipes: Recipe[]; // saved recipes (their ingredients are part of the list)
+  groups: CategoryGroup[]; // the ingredient list by category
+  onCatalogChange: () => void; // called after an ingredient was added to the list
   onSaved: (id: string) => void; // called after a successful save
 };
 
-export default function RecipeForm({ recipe, knownCustom, onSaved }: Props) {
+export default function RecipeForm({ recipe, recipes, groups, onCatalogChange, onSaved }: Props) {
   // Each box starts from the recipe being edited (or empty for a new one).
   const [title, setTitle] = useState(recipe?.title ?? "");
   const [photo, setPhoto] = useState<string | null>(recipe?.photo ?? null);
   const [ingredients, setIngredients] = useState<string[]>(recipe?.ingredients ?? []);
-  const [custom, setCustom] = useState<Ingredient[]>(knownCustom);
+  // Added ingredients this recipe may need to remember by name: its own, plus any added in this form.
+  const [custom, setCustom] = useState<Ingredient[]>(recipe?.customIngredients ?? []);
+  const catalogStore = sharedCatalogStore();
   const [amounts, setAmounts] = useState(recipe?.amounts ?? "");
   const [steps, setSteps] = useState(recipe?.steps ?? "");
   const [minutes, setMinutes] = useState(recipe?.minutes != null ? String(recipe.minutes) : "");
@@ -64,6 +70,24 @@ export default function RecipeForm({ recipe, knownCustom, onSaved }: Props) {
     setBusy(false);
   }
 
+  // Every added (not built-in) ingredient we know of. The recipe keeps a copy of the ones it uses.
+  const builtInIds = new Set(INGREDIENTS.map((i) => i.id));
+  const known = new Map<string, Ingredient>();
+  for (const i of [...groups.flatMap((g) => g.items), ...custom]) {
+    if (!builtInIds.has(i.id) && !known.has(i.id)) known.set(i.id, i);
+  }
+
+  // "Add new ingredient": save it to the ingredient list and remember it for this recipe.
+  function addIngredient(name: string) {
+    const result = catalogStore.addFromForm(recipes, name);
+    if (result.ok) {
+      const added = result.ingredient;
+      setCustom((list) => (list.some((x) => x.id === added.id) ? list : [...list, added]));
+      onCatalogChange();
+    }
+    return result;
+  }
+
   // The Save button.
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -77,7 +101,7 @@ export default function RecipeForm({ recipe, knownCustom, onSaved }: Props) {
     if (saving.current) return; // a save is already running or finished: never save twice
     saving.current = true;
     const saved = recipeFromForm(
-      { title, photo, ingredients, custom, amounts, steps, minutes, servings, category },
+      { title, photo, ingredients, custom: [...known.values()], amounts, steps, minutes, servings, category },
       recipeId, recipe, Date.now(),
     );
     setBusy(true);
@@ -132,9 +156,9 @@ export default function RecipeForm({ recipe, knownCustom, onSaved }: Props) {
           )}
         </div>
 
-        <IngredientPicker selected={ingredients} custom={custom} error={errors.ingredients}
+        <IngredientPicker selected={ingredients} groups={groups} extra={custom} error={errors.ingredients}
           onChange={(ids) => { setIngredients(ids); if (errors.ingredients) setErrors({ ...errors, ingredients: undefined }); }}
-          onAddCustom={(i) => setCustom((list) => (list.some((x) => x.id === i.id) ? list : [...list, i]))} />
+          onAdd={addIngredient} unsaved={catalogStore.isMemoryOnly()} />
 
         <div className="field">
           <label htmlFor="amounts">Amounts (for example "2 cups flour", one per line)</label>

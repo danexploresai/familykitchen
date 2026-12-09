@@ -1,27 +1,29 @@
-// Pick a recipe's ingredients from the built-in list (plus ingredients Dan added).
+// Pick a recipe's ingredients from the ingredient list (the same one the Pantry page shows).
 // Tick boxes, filter by typing, and "add new ingredient" when something is missing.
 import { useState } from "react";
-import { groupByCategory, INGREDIENTS } from "../ingredients";
-import type { Ingredient } from "../types";
-import { makeCustomIngredient } from "../validation";
+import type { CategoryGroup, FormAddResult, Ingredient } from "../types";
 
 type Props = {
   selected: string[]; // ids ticked so far
-  custom: Ingredient[]; // ingredients Dan added
+  groups: CategoryGroup[]; // the ingredient list by category
+  extra: Ingredient[]; // this recipe's added ingredients (names for ones no longer listed)
   error?: string; // message from validation, shown under the picker
   onChange: (selected: string[]) => void;
-  onAddCustom: (ingredient: Ingredient) => void;
+  onAdd: (name: string) => FormAddResult;
+  unsaved: boolean; // true when the ingredient list cannot be saved
 };
 
-export default function IngredientPicker({ selected, custom, error, onChange, onAddCustom }: Props) {
+export default function IngredientPicker({ selected, groups, extra, error, onChange, onAdd, unsaved }: Props) {
   const [filter, setFilter] = useState("");
   const [newName, setNewName] = useState("");
   const [note, setNote] = useState(""); // problem or news about "add new ingredient"
 
-  const all = [...INGREDIENTS, ...custom];
+  const all = [...groups.flatMap((g) => g.items), ...extra];
   const needle = filter.trim().toLowerCase();
-  const shown = needle === "" ? all : all.filter((i) => i.name.toLowerCase().includes(needle));
-  const groups = groupByCategory(shown);
+  // While filtering, keep only matching items and the categories that have some.
+  const shown = needle === "" ? groups : groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.name.toLowerCase().includes(needle)) }))
+    .filter((g) => g.items.length > 0);
 
   // Tick or untick one ingredient.
   function toggle(id: string) {
@@ -30,14 +32,14 @@ export default function IngredientPicker({ selected, custom, error, onChange, on
 
   // "Add ingredient" button (also the Enter key in the name box).
   function addNew() {
-    const result = makeCustomIngredient(newName, all);
+    const result = onAdd(newName);
     if (!result.ok) {
       setNote(result.error);
       return;
     }
-    if (result.isNew) onAddCustom(result.ingredient);
-    if (!selected.includes(result.ingredient.id)) onChange([...selected, result.ingredient.id]);
-    setNote(result.isNew ? "" : `"${result.ingredient.name}" is already in the list, so it was ticked.`);
+    const { ingredient, isNew } = result;
+    if (!selected.includes(ingredient.id)) onChange([...selected, ingredient.id]);
+    setNote(isNew ? "" : `"${ingredient.name}" is already in the list, so it was ticked.`);
     setNewName("");
   }
 
@@ -70,10 +72,11 @@ export default function IngredientPicker({ selected, custom, error, onChange, on
         onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
 
       <div className="picker-list" tabIndex={0} aria-label="Ingredient list">
-        {groups.length === 0 && <p className="muted">No ingredient matches. Add it below.</p>}
-        {groups.map((g) => (
+        {shown.length === 0 && <p className="muted">No ingredient matches. Add it below.</p>}
+        {shown.map((g) => (
           <fieldset key={g.category} className="picker-group">
             <legend>{g.category}</legend>
+            {g.items.length === 0 && <p className="muted">No items yet.</p>}
             <div className="picker-items">
               {g.items.map((i) => (
                 <label key={i.id} className="check">
@@ -94,6 +97,7 @@ export default function IngredientPicker({ selected, custom, error, onChange, on
         <button type="button" className="narrow" onClick={addNew}>Add ingredient</button>
       </div>
       {note && <p className="field-error" role="status">{note}</p>}
+      {unsaved && <p className="warn" role="alert">New ingredients cannot be saved to the list in this browser. Ones used by a saved recipe are still kept with it.</p>}
       {error && <p id="ingredients-error" className="field-error">{error}</p>}
     </fieldset>
   );

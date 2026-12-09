@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addCategory, addItem, CATALOG_KEY, categoryItemCount, createCatalogStore, deleteCategory, deleteItem,
+  addCategory, addFromForm, addItem, CATALOG_KEY, categoryItemCount, createCatalogStore, deleteCategory, deleteItem,
   effectiveIngredients, emptyCatalog, forgetItems, groupedCatalog, loadCatalog, MAX_ITEMS, resetToDefault,
   restoreDefaults,
 } from "./catalogStore";
@@ -287,5 +287,30 @@ describe("saving", () => {
       ...emptyCatalog(), deleted: ["salt"], items: [{ id: "water", name: "W", category: "Fruit" }],
     });
     expect(loadCatalog(fakeStorage({ [CATALOG_KEY]: text })).catalog).toEqual(emptyCatalog());
+  });
+});
+
+describe("Add new ingredient in the recipe form", () => {
+  const add = (c: Catalog, name: string) => {
+    const r = addFromForm(c, recipes, name);
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+
+  it("saves a new name under My ingredients", () => {
+    const r = add(emptyCatalog(), " Kimchi ");
+    expect(r.ingredient).toEqual({ id: "kimchi", name: "Kimchi", category: "My ingredients" });
+    expect(r.catalog.items).toEqual([r.ingredient]);
+    const fresh = addFromForm(emptyCatalog(), [], "Kimchi");
+    expect(fresh.ok && fresh.catalog.categories).toEqual(["My ingredients"]);
+  });
+
+  it("picks what is already listed and restores a deleted built-in to its own category", () => {
+    expect(add(emptyCatalog(), "furikake")).toMatchObject({ isNew: false, ingredient: furikake });
+    const gone = ok(deleteCategory(emptyCatalog(), recipes, "Fruit"));
+    const back = add(gone, "lemon");
+    expect(back.ingredient.category).toBe("Fruit");
+    expect(back.catalog.items).toEqual([]);
+    expect(addFromForm(gone, recipes, "  ").ok).toBe(false);
   });
 });
