@@ -34,5 +34,7 @@ export function recipeFromForm(form: FormState, id: string, existing: Recipe | n
     servings: parseWholeNumber(form.servings),
     category: form.category,
     sample: false, // once you edit a sample it is yours
+    // Editing keeps the favorite mark. (Left out when never set, so old recipes stay unchanged.)
+    ...(existing?.favorite !== undefined ? { favorite: existing.favorite } : {}),
   };
 }

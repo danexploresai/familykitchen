@@ -1,6 +1,6 @@
 // Run with: npm test
 import { describe, expect, it } from "vitest";
-import { parseRoute, paths } from "./router";
+import { parseRoute, paths, searchAllowed } from "./router";
 
 describe("parseRoute", () => {
   it("knows the home page", () => {
@@ -24,5 +24,15 @@ describe("parseRoute", () => {
     const id = "a b/c#d?e";
     expect(parseRoute(paths.recipe(id))).toEqual({ name: "recipe", id });
     expect(parseRoute(paths.edit(id))).toEqual({ name: "edit", id });
+  });
+});
+
+describe("searchAllowed", () => {
+  it("is off on the add and edit forms, on elsewhere", () => {
+    expect(searchAllowed({ name: "new" })).toBe(false);
+    expect(searchAllowed({ name: "edit", id: "a" })).toBe(false);
+    expect(searchAllowed({ name: "home" })).toBe(true);
+    expect(searchAllowed({ name: "recipe", id: "a" })).toBe(true);
+    expect(searchAllowed({ name: "not-found" })).toBe(true);
   });
 });

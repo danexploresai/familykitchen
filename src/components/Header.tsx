@@ -1,0 +1,25 @@
+// Black header: text logo, search box and the Add recipe button.
+import { paths } from "../router";
+
+type Props = { query: string; onQuery: (text: string) => void; searchEnabled: boolean; onLogo: () => void };
+
+export default function Header({ query, onQuery, searchEnabled, onLogo }: Props) {
+  return (
+    <header className="site-header">
+      <a className="logo" href={paths.home()} onClick={onLogo}>Recipe<span>Finder</span></a>
+      <form className="search" role="search" onSubmit={(e) => e.preventDefault()}>
+        <label className="sr-only" htmlFor="search-box">Search recipes by title</label>
+        <input
+          id="search-box"
+          type="search"
+          placeholder={searchEnabled ? "Search recipes" : "Search is on the home page"}
+          value={searchEnabled ? query : ""}
+          disabled={!searchEnabled}
+          onChange={(e) => onQuery(e.target.value)}
+          autoComplete="off"
+        />
+      </form>
+      <a className="btn primary" href={paths.newRecipe()}>Add recipe</a>
+    </header>
+  );
+}

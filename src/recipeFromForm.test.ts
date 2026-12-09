@@ -27,4 +27,9 @@ describe("recipeFromForm", () => {
     expect(r.createdAt).toBe(5);
     expect(r.sample).toBe(false);
   });
+
+  it("keeps the favorite mark when editing", () => {
+    const old = { id: "id-1", createdAt: 5, sample: false, favorite: true } as Recipe;
+    expect(recipeFromForm(form, "id-1", old, 1000).favorite).toBe(true);
+  });
 });

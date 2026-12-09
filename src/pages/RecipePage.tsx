@@ -1,6 +1,7 @@
 // One recipe: photo banner, ingredients, amounts, steps, and Edit / Delete.
 // Delete asks "Are you sure?" on the page itself (no browser pop-ups).
 import { useState } from "react";
+import FavoriteButton from "../components/FavoriteButton";
 import PhotoTile from "../components/PhotoTile";
 import { ingredientName } from "../ingredients";
 import { navigate, paths } from "../router";
@@ -10,6 +11,7 @@ import type { Ingredient } from "../types";
 type Props = {
   recipe: Recipe;
   extra: Ingredient[]; // ingredients Dan added (to show their names)
+  onToggleFavorite: (id: string) => void;
   onDeleted: () => void; // called after the recipe is really gone
 };
 
@@ -18,7 +20,7 @@ function lines(text: string): string[] {
   return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
 }
 
-export default function RecipePage({ recipe, extra, onDeleted }: Props) {
+export default function RecipePage({ recipe, extra, onToggleFavorite, onDeleted }: Props) {
   const [asking, setAsking] = useState(false); // showing "Are you sure?"
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,6 +62,7 @@ export default function RecipePage({ recipe, extra, onDeleted }: Props) {
 
         <div className="row">
           <button type="button" className="primary" onClick={() => navigate(paths.edit(recipe.id))}>Edit</button>
+          <FavoriteButton recipe={recipe} onToggle={onToggleFavorite} withLabel />
           {!asking && (
             <button type="button" onClick={() => { setAsking(true); setError(""); }}>Delete</button>
           )}

@@ -22,6 +22,7 @@ export type Recipe = {
   servings: number | null; // null when not given
   category: string; // for example "Dinner"
   sample: boolean; // true for the 3 starter recipes, which show a "Sample" label
+  favorite?: boolean; // marked as a favorite; missing (old recipes and backups) counts as not a favorite
 };
 
 // Every storage function returns this: either it worked (with a value) or it gives a message.
@@ -86,7 +87,8 @@ export function isRecipe(x: unknown): x is Recipe {
     numberOrNull(r.minutes) &&
     numberOrNull(r.servings) &&
     typeof r.category === "string" &&
-    typeof r.sample === "boolean"
+    typeof r.sample === "boolean" &&
+    (r.favorite === undefined || typeof r.favorite === "boolean")
   );
 }
 

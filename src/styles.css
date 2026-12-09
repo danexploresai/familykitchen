@@ -23,11 +23,16 @@ h2 { font-size: 1.15rem; margin: 28px 0 8px; }
 
 /* Header */
 .site-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--black); color: #fff; padding: 10px 20px;
 }
 .logo { color: #fff; text-decoration: none; font-weight: 800; font-size: 1.35rem; letter-spacing: 0.02em; }
 .logo span { color: var(--yellow); }
+
+.search { flex: 1 1 260px; max-width: 520px; margin: 0; }
+.search input { background: #fff; color: #111; border-color: #fff; }
+.search input:disabled { background: #ddd; color: #555; cursor: not-allowed; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Page content: a centered column. overflow-wrap stops long words causing sideways scroll. */
 .page { max-width: 1100px; margin: 0 auto; padding: 16px 20px 48px; overflow-wrap: anywhere; min-width: 0; }
@@ -120,9 +125,25 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
 .card-photo .tile { font-size: 3.5rem; }
 .card-body { padding: 10px 12px 14px; }
 
+/* Home page: banner button, rows, cards with a heart */
+.home-banner .banner-text .btn { margin-top: 14px; padding: 0 28px; }
+.home-banner .banner-text .badge { margin-bottom: 8px; }
+.row-section { margin-bottom: 8px; }
+.card-wrap { position: relative; }
+.card-wrap .card { height: 100%; }
+.fav-btn {
+  position: absolute; top: 4px; right: 4px; width: 48px; padding: 0; font-size: 1.6rem; line-height: 1;
+  background: rgba(255, 255, 255, 0.92); border-color: transparent; border-radius: 50%; color: #333;
+}
+.fav-btn.is-fav { color: var(--bad); }
+.fav-btn.with-label { position: static; width: auto; padding: 0 18px; gap: 8px; border-radius: 8px; background: var(--card); border-color: var(--text); font-size: 1rem; flex: 1 1 140px; }
+.fav-btn.with-label span:first-child { font-size: 1.4rem; }
+
 /* Phone */
 @media (max-width: 600px) {
   .site-header { padding: 10px 12px; }
+  .search { order: 3; flex: 1 1 100%; max-width: none; }
+  .home-banner .banner-text .btn { width: 100%; }
   .page { padding: 12px 14px 40px; }
   .banner { height: 220px; }
   .banner-text h1 { font-size: 1.7rem; }

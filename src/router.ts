@@ -33,6 +33,12 @@ export const paths = {
   edit: (id: string) => `#/edit/${encodeURIComponent(id)}`,
 };
 
+// Is the header search box usable on this screen? Not on the add/edit forms: typing there would
+// jump home and throw away what the person typed.
+export function searchAllowed(route: Route): boolean {
+  return route.name !== "new" && route.name !== "edit";
+}
+
 // Go to another screen.
 export function navigate(hash: string): void {
   window.location.hash = hash;

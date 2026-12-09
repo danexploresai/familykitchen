@@ -1,11 +1,12 @@
 // The app shell: loads the saved recipes, picks the screen from the page address (router.ts),
 // and passes data down. Real work is in storage.ts, validation.ts and the pages.
-// The home page here is simple on purpose: milestone 4 gives it the banner, rows and search.
-import { useCallback, useEffect, useState } from "react";
-import PhotoTile from "./components/PhotoTile";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Header from "./components/Header";
+import { toggleFavoriteSaved } from "./home";
+import Home from "./pages/Home";
 import RecipeForm from "./pages/RecipeForm";
 import RecipePage from "./pages/RecipePage";
-import { navigate, paths, useRoute } from "./router";
+import { navigate, paths, searchAllowed, useRoute } from "./router";
 import { makeSamples, SAMPLES_FLAG, shouldAddSamples } from "./samples";
 import { loadRecipes, saveRecipes, type Recipe } from "./storage";
 import { collectCustomIngredients } from "./validation";
@@ -24,6 +25,9 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [dropped, setDropped] = useState(0); // damaged entries that were ignored
+  const [query, setQuery] = useState(""); // the text in the search box
+  const [favError, setFavError] = useState("");
+  const togglingIds = useRef(new Set<string>()); // recipes whose heart is being saved right now
 
   // Read all recipes from storage into the screen. Returns the list it read.
   const reload = useCallback(async (): Promise<Recipe[]> => {
@@ -70,9 +74,35 @@ export default function App() {
   // After a delete: drop the recipe from the screen's list and go home at once (no "not found" flash),
   // then re-read in the background. If that re-read fails, the deleted recipe is still gone from the list.
   async function goHomeAfterDelete(id: string) {
+    setQuery(""); // show the normal home page, not old search results
     setRecipes((list) => list.filter((r) => r.id !== id));
     navigate(paths.home());
     await reload();
+  }
+
+  // Heart tapped. Saves with toggleFavoriteSaved (it re-reads, flips, saves), then updates the screen
+  // from the saved copy. A second tap on the same recipe while it is saving is ignored (no double save).
+  async function toggleFavorite(id: string) {
+    if (togglingIds.current.has(id)) return;
+    togglingIds.current.add(id);
+    try {
+      const result = await toggleFavoriteSaved(id);
+      if (result.ok) {
+        setFavError("");
+        setRecipes((list) => list.map((r) => (r.id === id ? result.value : r)));
+      } else {
+        setFavError(result.error);
+      }
+    } finally {
+      togglingIds.current.delete(id);
+    }
+  }
+
+  // Typing in the search box always shows the home page, where the results are.
+  function changeQuery(text: string) {
+    if (!searchAllowed(route)) return; // never leave an unsaved form (the box is disabled there too)
+    setQuery(text);
+    if (route.name !== "home") navigate(paths.home());
   }
 
   // Pick the screen.
@@ -88,25 +118,23 @@ export default function App() {
     } else if (route.name === "edit") {
       screen = <RecipeForm key={recipe.id} recipe={recipe} knownCustom={extra} onSaved={(id) => void goAfter(paths.recipe(id))} />;
     } else {
-      screen = <RecipePage key={recipe.id} recipe={recipe} extra={extra} onDeleted={() => void goHomeAfterDelete(recipe.id)} />;
+      screen = <RecipePage key={recipe.id} recipe={recipe} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} onDeleted={() => void goHomeAfterDelete(recipe.id)} />;
     }
   } else if (route.name === "home") {
-    screen = <HomeList recipes={recipes} />;
+    screen = <Home recipes={recipes} query={query} onToggleFavorite={(id) => void toggleFavorite(id)} />;
   } else {
     screen = <NotFound text="That page does not exist." />;
   }
 
   return (
     <>
-      <header className="site-header">
-        <a className="logo" href={paths.home()}>Recipe<span>Finder</span></a>
-        <a className="btn primary" href={paths.newRecipe()}>Add recipe</a>
-      </header>
+      <Header query={query} onQuery={changeQuery} searchEnabled={searchAllowed(route)} onLogo={() => setQuery("")} />
       {loadError && (
         <p className="warn page" role="alert">
           Saved recipes could not be read. {loadError}
         </p>
       )}
+      {favError && <p className="warn page" role="alert">{favError}</p>}
       {dropped > 0 && <p className="warn page">{dropped} damaged saved entries were ignored.</p>}
       {screen}
     </>
@@ -119,37 +147,6 @@ function NotFound({ text }: { text: string }) {
       <h1>Not found</h1>
       <p>{text}</p>
       <a className="btn" href={paths.home()}>Back to all recipes</a>
-    </main>
-  );
-}
-
-// A plain list of recipe cards, and the "No recipes yet" state.
-function HomeList({ recipes }: { recipes: Recipe[] }) {
-  if (recipes.length === 0) {
-    return (
-      <main className="page empty">
-        <h1>No recipes yet</h1>
-        <p>Add your first recipe to get started.</p>
-        <a className="btn primary" href={paths.newRecipe()}>Add recipe</a>
-      </main>
-    );
-  }
-  return (
-    <main className="page">
-      <h1>All recipes</h1>
-      <ul className="cards plain">
-        {recipes.map((r) => (
-          <li key={r.id}>
-            <a className="card" href={paths.recipe(r.id)}>
-              <div className="card-photo"><PhotoTile photo={r.photo} title={r.title} /></div>
-              <div className="card-body">
-                {r.sample && <span className="badge">Sample</span>}
-                <strong>{r.title}</strong>
-              </div>
-            </a>
-          </li>
-        ))}
-      </ul>
     </main>
   );
 }
