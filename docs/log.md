@@ -13,3 +13,4 @@ Newest at the bottom.
 - 2026-12-08: Milestone 1 check done (2 rounds). Round 2 reviewer: pass, no new bugs. Evidence: 44 tests passed in 4 files; build passes; browser pane: 24.8 MB noise photo shrunk to 422 KB, 30 recipes saved (12.7 MB), survived reload, export (16.9 MB file) -> clear -> import restored 30, bad file refused with data unchanged, tall 1080x20000 photo shrinks fine. Rounds needed: 2.
 - Decisions: photos stored as JPEG data-URL text; import merges by id (file copy wins on same id; revisit in milestone 7); extra backup test file added; starter logic.ts/logic.test.ts left until milestone 8. Later: clear photo picker after failed pick; add tx.done storage-full test.
 - Launch config "recipe-finder" added to .claude\launch.json (port 5190).
+- 2026-12-08: Waiting for Dan's OK on milestone 1.
