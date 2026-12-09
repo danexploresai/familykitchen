@@ -5,7 +5,13 @@ import type { Recipe } from "../storage";
 import FavoriteButton from "./FavoriteButton";
 import PhotoTile from "./PhotoTile";
 
-export default function RecipeCard({ recipe, onToggleFavorite }: { recipe: Recipe; onToggleFavorite: (id: string) => void }) {
+type Props = {
+  recipe: Recipe;
+  onToggleFavorite: (id: string) => void;
+  note?: string; // optional extra line under the title (the pantry page uses it for "Missing: ...")
+};
+
+export default function RecipeCard({ recipe, onToggleFavorite, note }: Props) {
   return (
     <li className="card-wrap">
       <a className="card" href={paths.recipe(recipe.id)}>
@@ -14,6 +20,7 @@ export default function RecipeCard({ recipe, onToggleFavorite }: { recipe: Recip
           {recipe.sample && <span className="badge">Sample</span>}
           {/* The title is shown as plain text. */}
           <strong>{recipe.title}</strong>
+          {note && <span className="card-note">{note}</span>}
         </div>
       </a>
       <FavoriteButton recipe={recipe} onToggle={onToggleFavorite} />

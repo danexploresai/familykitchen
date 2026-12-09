@@ -8,6 +8,8 @@ describe("parseRoute", () => {
   });
   it("knows add, view and edit", () => {
     expect(parseRoute("#/new")).toEqual({ name: "new" });
+    expect(parseRoute("#/pantry")).toEqual({ name: "pantry" });
+    expect(paths.pantry()).toBe("#/pantry");
     expect(parseRoute("#/recipe/abc")).toEqual({ name: "recipe", id: "abc" });
     expect(parseRoute("#/edit/abc")).toEqual({ name: "edit", id: "abc" });
   });

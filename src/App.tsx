@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Header from "./components/Header";
 import { toggleFavoriteSaved } from "./home";
 import Home from "./pages/Home";
+import Pantry from "./pages/Pantry";
 import RecipeForm from "./pages/RecipeForm";
 import RecipePage from "./pages/RecipePage";
 import { navigate, paths, searchAllowed, useRoute } from "./router";
@@ -120,6 +121,8 @@ export default function App() {
     } else {
       screen = <RecipePage key={recipe.id} recipe={recipe} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} onDeleted={() => void goHomeAfterDelete(recipe.id)} />;
     }
+  } else if (route.name === "pantry") {
+    screen = <Pantry recipes={recipes} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} />;
   } else if (route.name === "home") {
     screen = <Home recipes={recipes} query={query} onToggleFavorite={(id) => void toggleFavorite(id)} />;
   } else {
