@@ -18,3 +18,4 @@ Newest at the bottom.
 - 2026-12-08: Started milestone 2: ingredient list and logic (23:02).
 - 2026-12-08: Milestone 2 check done (2 rounds). Round 2 reviewer: pass, no new bugs. Evidence: 69 tests passed in 4 files; tsc and build pass; all 8 Done means items (#6-9 logic, #18-21 logic) covered by tests and reviewer probes. No browser check (nothing visible). Round 1 found two edge cases (inherited "constructor" id in cooked counts; salt-only pantry counted as non-empty), both fixed.
 - Decisions: cooked counts are a separate map recipe id -> count; score = per recipe using the item, 1 + its cooked count; Running low items first, then fill items, each ranked by score then name; shopping list status ok / no-recipes / nothing-to-buy. Recipe type gets ingredients in milestone 3. For milestone 6: clamp or reject negative cooked counts when wiring in cooked store and backup import.
+- 2026-12-08: Waiting for Dan's OK on milestone 2.
