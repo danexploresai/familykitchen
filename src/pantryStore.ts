@@ -135,6 +135,8 @@ export function createPantryStore(storage: KeyValueStorage | null) {
     toggleLow: (id: string) => change((p) => toggleLow(p, id)),
     bought: (id: string) => change((p) => markBought(p, id)),
     clear: () => change(() => clearPantry()),
+    // Import: put a whole (already checked) pantry in place of the current one.
+    replace: (next: Pantry) => change(() => next),
     // Called when the "storage" event says another tab changed the pantry.
     refresh: (): Pantry => {
       if (!memoryOnly) current = loadPantry(storage).pantry;

@@ -181,3 +181,9 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
 .cooked-box { margin: 12px 0; }
 .cooked-box > button { width: 100%; }
 .cooked-box p { margin: 8px 0 0; }
+
+/* Backup panel (Export / Import) */
+.backup { border-top: 1px solid var(--muted); margin-top: 24px; padding-top: 16px; }
+.backup-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.backup-buttons .btn { min-height: 48px; }
+.ok-note { padding: 12px 14px; border: 2px solid #1a7f37; border-radius: 8px; color: #14532d; background: #e8f5e9; }

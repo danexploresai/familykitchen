@@ -1,23 +1,86 @@
-// Export all recipes to one JSON file, and import them back.
-// Import checks the whole file first. If anything is wrong it stops with a clear message
-// and changes nothing.
+// Export everything to one JSON file, and import it back.
+// The file holds: recipes (with photos and favorites, from IndexedDB), the pantry (ticks and Running low),
+// and the cooked history. The shopping list is worked out from those three, so it has nothing of its own to save.
+//
+// Import rules (decided in milestone 7):
+// - The whole file is checked first. If anything is wrong, NOTHING is changed.
+// - Recipes: merged by id. A recipe in the file replaces the saved one with the same id; other saved recipes stay.
+// - Pantry: the file's pantry REPLACES the saved pantry (it is one set of ticks, so a restore means "as it was").
+// - Cooked: merged by recipe id. The file's count and date win for recipes in the file; others keep their history.
+// - Version 1 files (recipes only, from milestone 1) still import; pantry and cooked are left as they are.
+// - Cooked counts must be whole numbers, 0 or more. A negative, fractional or non-number count refuses the file.
+//   A count above MAX_COOKED is cut down to MAX_COOKED. A count of 0 is dropped (same as a recipe never cooked).
+import { localDate, sanitizeCooked, type Cooked, type CookedStore } from "./cookedStore";
+import { sanitizePantry, type Pantry, type PantryStore } from "./pantryStore";
 import { isRecipe, saveRecipes, upgradeRecipe, type Recipe, type Result } from "./storage";
 
 export const BACKUP_APP = "recipe-finder";
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2; // 2 = adds pantry and cooked
+const OLDEST_READABLE_VERSION = 1;
 
-// Turn recipes into the text of a backup file.
-export function exportBackup(recipes: Recipe[]): string {
+// What a checked file holds. pantry / cooked are null when the file has none (old files).
+export type ParsedBackup = { recipes: Recipe[]; pantry: Pantry | null; cooked: Cooked | null };
+
+// The download name, using the local date (not UTC, which can be tomorrow in the evening).
+export function backupFileName(now: Date = new Date()): string {
+  return `recipe-finder-backup-${localDate(now)}.json`;
+}
+
+// "1 recipe", "2 recipes".
+export function countWord(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+// What an import did, for the on-page message.
+export type ImportSummary = {
+  recipes: number;
+  pantryRestored: boolean;
+  cookedEntries: number;
+  localSaved: boolean; // false if the pantry / cooked could not be written to this browser's storage
+};
+
+// Turn everything into the text of a backup file. pantry and cooked are optional (tests, old callers).
+export function exportBackup(recipes: Recipe[], pantry?: Pantry, cooked?: Cooked): string {
   return JSON.stringify({
     app: BACKUP_APP,
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     recipes,
+    ...(pantry ? { pantry } : {}),
+    ...(cooked ? { cooked } : {}),
   });
 }
 
-// Check the text of a file and return its recipes, or a clear error. Saves nothing.
-export function parseBackup(text: string): Result<Recipe[]> {
+const isPlainObject = (x: unknown): x is Record<string, unknown> =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+
+// Check the pantry part of a file. Returns a safe Pantry, or an error text.
+function checkPantry(x: unknown): Pantry | string {
+  if (!isPlainObject(x) || !Array.isArray(x.have)) return "The pantry in the file is damaged. Nothing was imported.";
+  const listOk = (l: unknown) => Array.isArray(l) && l.every((v) => typeof v === "string");
+  if (!listOk(x.have) || (x.low !== undefined && !listOk(x.low))) {
+    return "The pantry in the file is damaged. Nothing was imported.";
+  }
+  return sanitizePantry(x); // removes repeats and keeps Running low only on ticked items
+}
+
+// Check the cooked part of a file. Returns a safe Cooked, or an error text.
+function checkCooked(x: unknown): Cooked | string {
+  const bad = "The cooked history in the file is damaged. Nothing was imported.";
+  if (!isPlainObject(x) || !isPlainObject(x.counts)) return bad;
+  if (x.last !== undefined && !isPlainObject(x.last)) return bad;
+  for (const value of Object.values(x.counts)) {
+    // Must be a whole number, 0 or more. (Too big is allowed: sanitizeCooked cuts it to MAX_COOKED.)
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return bad;
+  }
+  for (const value of Object.values(x.last ?? {})) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return bad;
+  }
+  return sanitizeCooked(x);
+}
+
+// Check the text of a file and return what is in it, or a clear error. Saves nothing.
+export function parseBackup(text: string): Result<ParsedBackup> {
   if (text.trim() === "") return { ok: false, error: "That file is empty." };
 
   let data: unknown;
@@ -27,12 +90,12 @@ export function parseBackup(text: string): Result<Recipe[]> {
     return { ok: false, error: "That file is not a backup: it is not valid JSON." };
   }
 
-  if (typeof data !== "object" || data === null || (data as Record<string, unknown>).app !== BACKUP_APP) {
+  if (!isPlainObject(data) || data.app !== BACKUP_APP) {
     return { ok: false, error: "That file is not a Recipe finder backup." };
   }
-  const file = data as Record<string, unknown>;
-  if (file.version !== BACKUP_VERSION) {
-    return { ok: false, error: `Unknown backup version (${String(file.version)}). This app reads version ${BACKUP_VERSION}.` };
+  const file = data;
+  if (typeof file.version !== "number" || !Number.isInteger(file.version) || file.version < OLDEST_READABLE_VERSION || file.version > BACKUP_VERSION) {
+    return { ok: false, error: `Unknown backup version (${String(file.version)}). This app reads versions ${OLDEST_READABLE_VERSION} to ${BACKUP_VERSION}.` };
   }
   if (!Array.isArray(file.recipes)) {
     return { ok: false, error: "The backup has no recipe list." };
@@ -48,13 +111,66 @@ export function parseBackup(text: string): Result<Recipe[]> {
   if (ids.size !== items.length) {
     return { ok: false, error: "The backup lists the same recipe twice. Nothing was imported." };
   }
-  return { ok: true, value: items as Recipe[] };
+
+  // Pantry and cooked: only version 2 files have them. A missing part is fine; a damaged part refuses the file.
+  let pantry: Pantry | null = null;
+  let cooked: Cooked | null = null;
+  if (file.version >= 2) {
+    if (file.pantry !== undefined) {
+      const p = checkPantry(file.pantry);
+      if (typeof p === "string") return { ok: false, error: p };
+      pantry = p;
+    }
+    if (file.cooked !== undefined) {
+      const c = checkCooked(file.cooked);
+      if (typeof c === "string") return { ok: false, error: c };
+      cooked = c;
+    }
+  }
+  return { ok: true, value: { recipes: items as Recipe[], pantry, cooked } };
 }
 
-// Check the file text, then save its recipes in one transaction (all or nothing).
-// Recipes already saved are kept; one with the same id is replaced by the file's copy.
-export async function importBackup(text: string): Promise<Result<number>> {
+// Check the file text, then restore it. Order matters:
+// 1. check everything (nothing saved if wrong); 2. save the recipes in one transaction (all or nothing);
+// 3. only after that, write the pantry and cooked history. If step 2 fails, nothing at all has changed.
+// If step 3 cannot write (storage blocked), localSaved is false and the page shows its usual warning.
+export async function importBackup(
+  text: string,
+  stores: { pantry: PantryStore; cooked: CookedStore } | null = null,
+): Promise<Result<ImportSummary>> {
   const parsed = parseBackup(text);
   if (!parsed.ok) return parsed;
-  return saveRecipes(parsed.value);
+  const { recipes, pantry, cooked } = parsed.value;
+
+  const saved = await saveRecipes(recipes);
+  if (!saved.ok) return saved;
+
+  let localSaved = true;
+  if (stores) {
+    if (pantry) {
+      stores.pantry.replace(pantry);
+      if (stores.pantry.isMemoryOnly()) localSaved = false;
+    }
+    if (cooked) {
+      stores.cooked.merge(cooked);
+      if (stores.cooked.isMemoryOnly()) localSaved = false;
+    }
+  }
+  return {
+    ok: true,
+    value: {
+      recipes: saved.value,
+      pantryRestored: pantry !== null && stores !== null,
+      cookedEntries: cooked && stores ? Object.keys(cooked.counts).length : 0,
+      localSaved,
+    },
+  };
+}
+
+// The on-page sentence after a good import, with correct singular and plural wording.
+export function importMessage(v: ImportSummary): string {
+  const parts = [countWord(v.recipes, "recipe", "recipes")];
+  if (v.pantryRestored) parts.push("the pantry");
+  if (v.cookedEntries > 0) parts.push(`cooked history for ${countWord(v.cookedEntries, "recipe", "recipes")}`);
+  return `Imported ${parts.join(", ")}.` + (v.localSaved ? "" : " The pantry or cooked history could not be saved in this browser, so it will be forgotten when you close the page.");
 }

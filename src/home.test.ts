@@ -90,8 +90,8 @@ describe("old recipes without the favorite field", () => {
   it("an old backup file imports", () => {
     const text = JSON.stringify({ app: "recipe-finder", version: 1, recipes: [recipe("old", "Old one")] });
     const parsed = parseBackup(text);
-    expect(parsed.ok && parsed.value.length).toBe(1);
-    expect(parsed.ok && isFavorite(parsed.value[0])).toBe(false);
+    expect(parsed.ok && parsed.value.recipes.length).toBe(1);
+    expect(parsed.ok && isFavorite(parsed.value.recipes[0])).toBe(false);
   });
   it("rejects a favorite that is not true/false", () => {
     expect(isRecipe({ ...recipe("1", "A"), favorite: "yes" })).toBe(false);
@@ -101,6 +101,6 @@ describe("old recipes without the favorite field", () => {
   it("backup export and import keep the favorite", () => {
     const text = exportBackup([recipe("1", "A", 1, true), recipe("2", "B")]);
     const parsed = parseBackup(text);
-    expect(parsed.ok && parsed.value.map(isFavorite)).toEqual([true, false]);
+    expect(parsed.ok && parsed.value.recipes.map(isFavorite)).toEqual([true, false]);
   });
 });

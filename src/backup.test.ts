@@ -3,8 +3,11 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { exportBackup, importBackup, parseBackup } from "./backup";
-import { clearRecipes, loadRecipes, saveRecipes, type Recipe } from "./storage";
+import { backupFileName, countWord, exportBackup, importBackup, importMessage, parseBackup } from "./backup";
+import { COOKED_KEY, MAX_COOKED, createCookedStore } from "./cookedStore";
+import { PANTRY_KEY, createPantryStore, type KeyValueStorage } from "./pantryStore";
+import { announceRecipesChanged, onRecipesChanged } from "./sync";
+import { clearRecipes, describeError, loadRecipes, saveRecipes, type Recipe } from "./storage";
 
 const JPEG = "data:image/jpeg;base64,";
 const recipe = (n: number): Recipe => ({
@@ -32,7 +35,8 @@ describe("round trip", () => {
     await clearRecipes();
     expect(await savedIds()).toEqual([]);
 
-    expect(await importBackup(file)).toEqual({ ok: true, value: 30 });
+    const done = await importBackup(file);
+    expect(done.ok && done.value.recipes).toBe(30);
     const back = await loadRecipes();
     expect(back.ok && back.value.recipes.length).toBe(30);
     // Same content, including photos.
@@ -76,8 +80,8 @@ describe("bad import files: clear error, nothing overwritten", () => {
     const oldRecipe = { id: "o1", title: "Old", photo: null, createdAt: 1 };
     const file = JSON.stringify({ app: "recipe-finder", version: 1, recipes: [oldRecipe] });
     const parsed = parseBackup(file);
-    expect(parsed.ok && parsed.value[0].ingredients).toEqual([]);
-    expect(parsed.ok && parsed.value[0].sample).toBe(false);
+    expect(parsed.ok && parsed.value.recipes[0].ingredients).toEqual([]);
+    expect(parsed.ok && parsed.value.recipes[0].sample).toBe(false);
   });
 
   it("parseBackup accepts a good file", () => {
@@ -97,5 +101,214 @@ describe("bad import files: clear error, nothing overwritten", () => {
     vi.restoreAllMocks();
     expect(!result.ok && result.error).toMatch(/storage is full/);
     expect(await savedIds()).toEqual(["r1"]);
+  });
+});
+
+// ---- Milestone 7: pantry and cooked inside the file ----
+
+// A fake localStorage in memory. Options make it fail like a blocked or full browser.
+function fakeStorage(opts: { failWrite?: boolean } = {}) {
+  const data = new Map<string, string>();
+  const s: KeyValueStorage & { data: Map<string, string> } = {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem(k, v) {
+      if (opts.failWrite) throw new Error("full");
+      data.set(k, v);
+    },
+  };
+  return s;
+}
+function makeStores(storage: ReturnType<typeof fakeStorage>) {
+  return { pantry: createPantryStore(storage), cooked: createCookedStore(storage) };
+}
+const pantry = { have: ["egg", "milk", "flour"], low: ["milk"] };
+const cooked = { counts: { r1: 3, r2: 1 }, last: { r1: "2026-12-05", r2: "2026-11-30" } };
+
+describe("round trip with pantry and cooked", () => {
+  it("export, wipe everything, import brings back recipes, pantry and cooked", async () => {
+    await saveRecipes([recipe(1), recipe(2)]);
+    const file = exportBackup([recipe(1), recipe(2)], pantry, cooked);
+
+    await clearRecipes();
+    const storage = fakeStorage(); // a fresh, empty browser
+    const stores = makeStores(storage);
+    const result = await importBackup(file, stores);
+
+    expect(result).toEqual({ ok: true, value: { recipes: 2, pantryRestored: true, cookedEntries: 2, localSaved: true } });
+    expect(await savedIds()).toEqual(["r1", "r2"]);
+    expect(JSON.parse(storage.data.get(PANTRY_KEY)!)).toEqual(pantry);
+    expect(JSON.parse(storage.data.get(COOKED_KEY)!)).toEqual(cooked);
+    expect(stores.pantry.get()).toEqual(pantry);
+    expect(stores.cooked.get()).toEqual(cooked);
+  });
+
+  it("favorites and photos survive the round trip", async () => {
+    const fav = { ...recipe(7), favorite: true };
+    await saveRecipes([fav]);
+    const file = exportBackup((await loadRecipes()).ok ? [fav] : [], pantry, cooked);
+    await clearRecipes();
+    await importBackup(file, makeStores(fakeStorage()));
+    const back = await loadRecipes();
+    expect(back.ok && back.value.recipes[0]).toEqual(fav);
+  });
+
+  it("pantry is replaced and cooked is merged (file copy wins)", async () => {
+    const storage = fakeStorage();
+    storage.setItem(PANTRY_KEY, JSON.stringify({ have: ["sugar"], low: ["sugar"] }));
+    storage.setItem(COOKED_KEY, JSON.stringify({ counts: { r1: 9, r3: 4 }, last: { r1: "2026-01-01", r3: "2026-02-02" } }));
+    const stores = makeStores(storage);
+    await importBackup(exportBackup([recipe(1)], pantry, cooked), stores);
+    expect(stores.pantry.get()).toEqual(pantry); // sugar is gone
+    expect(stores.cooked.get().counts).toEqual({ r1: 3, r2: 1, r3: 4 }); // r1 from the file, r3 kept
+    expect(stores.cooked.get().last.r1).toBe("2026-12-05");
+  });
+
+  it("an old version 1 file (recipes only) still imports and leaves pantry and cooked alone", async () => {
+    const storage = fakeStorage();
+    storage.setItem(PANTRY_KEY, JSON.stringify(pantry));
+    const stores = makeStores(storage);
+    const v1 = JSON.stringify({ app: "recipe-finder", version: 1, recipes: [recipe(5)], pantry: { have: [] } });
+    const result = await importBackup(v1, stores);
+    expect(result.ok && result.value.pantryRestored).toBe(false);
+    expect(stores.pantry.get()).toEqual(pantry);
+    expect(await savedIds()).toEqual(["r5"]);
+  });
+
+  it("a version 2 file without pantry or cooked changes only the recipes", async () => {
+    const stores = makeStores(fakeStorage());
+    stores.pantry.toggleHave("egg");
+    await importBackup(exportBackup([recipe(1)]), stores);
+    expect(stores.pantry.get().have).toEqual(["egg"]);
+  });
+
+  it("a count above the limit is cut to MAX_COOKED, a zero count is dropped", () => {
+    const file = exportBackup([recipe(1)], pantry, { counts: { r1: 99999999, r2: 0 }, last: {} });
+    const parsed = parseBackup(file);
+    expect(parsed.ok && parsed.value.cooked?.counts).toEqual({ r1: MAX_COOKED });
+  });
+
+  it("when this browser cannot save, recipes are restored but localSaved is false", async () => {
+    const stores = makeStores(fakeStorage({ failWrite: true }));
+    const result = await importBackup(exportBackup([recipe(1)], pantry, cooked), stores);
+    expect(result.ok && result.value.localSaved).toBe(false);
+    expect(stores.pantry.get()).toEqual(pantry); // still shown from memory
+    expect(await savedIds()).toEqual(["r1"]);
+  });
+});
+
+describe("bad pantry or cooked parts: refused, nothing changed anywhere", () => {
+  const base = () => JSON.parse(exportBackup([recipe(9)], pantry, cooked));
+  const cases: [string, object, RegExp][] = [
+    ["negative cooked count", { ...base(), cooked: { counts: { r1: -1 }, last: {} } }, /cooked history/],
+    ["fractional cooked count", { ...base(), cooked: { counts: { r1: 2.5 }, last: {} } }, /cooked history/],
+    ["text cooked count", { ...base(), cooked: { counts: { r1: "3" }, last: {} } }, /cooked history/],
+    ["null cooked count", { ...base(), cooked: { counts: { r1: null }, last: {} } }, /cooked history/],
+    ["cooked is a list", { ...base(), cooked: [] }, /cooked history/],
+    ["cooked counts is a list", { ...base(), cooked: { counts: [1] } }, /cooked history/],
+    ["cooked date is not a date", { ...base(), cooked: { counts: { r1: 1 }, last: { r1: "yesterday" } } }, /cooked history/],
+    ["pantry is a string", { ...base(), pantry: "eggs" }, /pantry/],
+    ["pantry has no have list", { ...base(), pantry: { low: [] } }, /pantry/],
+    ["pantry have holds numbers", { ...base(), pantry: { have: [1, 2], low: [] } }, /pantry/],
+    ["pantry low is not a list", { ...base(), pantry: { have: ["egg"], low: "egg" } }, /pantry/],
+    ["pantry is null", { ...base(), pantry: null }, /pantry/],
+  ];
+  for (const [name, file, message] of cases) {
+    it(`${name}`, async () => {
+      await saveRecipes([recipe(1)]);
+      const storage = fakeStorage();
+      storage.setItem(PANTRY_KEY, JSON.stringify({ have: ["sugar"], low: [] }));
+      const stores = makeStores(storage);
+      const before = [...storage.data.entries()];
+      const result = await importBackup(JSON.stringify(file), stores);
+      expect(result.ok).toBe(false);
+      expect(!result.ok && result.error).toMatch(message);
+      expect(await savedIds()).toEqual(["r1"]); // no recipe added
+      expect([...storage.data.entries()]).toEqual(before); // localStorage untouched
+      expect(stores.pantry.get().have).toEqual(["sugar"]);
+      expect(stores.cooked.get()).toEqual({ counts: {}, last: {} });
+    });
+  }
+
+  it("partial shapes: wrong top-level types are refused without touching anything", async () => {
+    await saveRecipes([recipe(1)]);
+    const stores = makeStores(fakeStorage());
+    for (const text of ["[]", "true", '"text"', "{}", '{"app":"recipe-finder"}', '{"app":"recipe-finder","version":2}',
+      '{"app":"recipe-finder","version":"2","recipes":[]}', '{"app":"recipe-finder","version":1.5,"recipes":[]}']) {
+      const r = await importBackup(text, stores);
+      expect(r.ok).toBe(false);
+    }
+    expect(await savedIds()).toEqual(["r1"]);
+  });
+
+  it("empty and bad JSON files change nothing", async () => {
+    await saveRecipes([recipe(1)]);
+    const storage = fakeStorage();
+    const stores = makeStores(storage);
+    for (const text of ["", "  ", "{not json", "\u0000"]) expect((await importBackup(text, stores)).ok).toBe(false);
+    expect(storage.data.size).toBe(0);
+    expect(await savedIds()).toEqual(["r1"]);
+  });
+
+  it("recipes that fail to save leave pantry and cooked unchanged", async () => {
+    await saveRecipes([recipe(1)]);
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    const storage = fakeStorage();
+    const stores = makeStores(storage);
+    const result = await importBackup(exportBackup([recipe(2)], pantry, cooked), stores);
+    vi.restoreAllMocks();
+    expect(result.ok).toBe(false);
+    expect(storage.data.size).toBe(0);
+    expect(await savedIds()).toEqual(["r1"]);
+  });
+
+  it("__proto__ as a cooked id does not pollute anything", () => {
+    const text = '{"app":"recipe-finder","version":2,"recipes":[],"cooked":{"counts":{"__proto__":5,"r1":1},"last":{}}}';
+    const parsed = parseBackup(text);
+    expect(parsed.ok && parsed.value.cooked?.counts).toEqual({ r1: 1 });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
+
+describe("sync between tabs", () => {
+  it("a change announced on the channel reaches a listener", async () => {
+    let calls = 0;
+    const stop = onRecipesChanged(() => { calls++; });
+    announceRecipesChanged();
+    await new Promise((r) => setTimeout(r, 50));
+    stop();
+    expect(calls).toBe(1);
+  });
+
+  it("works (does nothing) when BroadcastChannel is missing", () => {
+    vi.stubGlobal("BroadcastChannel", undefined);
+    expect(() => announceRecipesChanged()).not.toThrow();
+    expect(() => onRecipesChanged(() => {})()).not.toThrow();
+  });
+});
+
+describe("backup file name and wording", () => {
+  it("uses the local date, even late in the evening", () => {
+    expect(backupFileName(new Date(2026, 11, 9, 23, 30))).toBe("recipe-finder-backup-2026-12-09.json");
+  });
+
+  it("uses singular and plural correctly", () => {
+    expect(countWord(1, "recipe", "recipes")).toBe("1 recipe");
+    expect(countWord(2, "recipe", "recipes")).toBe("2 recipes");
+    const one = importMessage({ recipes: 1, pantryRestored: false, cookedEntries: 1, localSaved: true });
+    expect(one).toBe("Imported 1 recipe, cooked history for 1 recipe.");
+    const many = importMessage({ recipes: 3, pantryRestored: true, cookedEntries: 2, localSaved: true });
+    expect(many).toBe("Imported 3 recipes, the pantry, cooked history for 2 recipes.");
+  });
+});
+
+describe("read-failure wording", () => {
+  it("a read failure does not say nothing was saved; a save failure still does", async () => {
+    vi.stubGlobal("indexedDB", undefined);
+    const read = await loadRecipes();
+    expect(!read.ok && read.error).toMatch(/may be out of date/);
+    expect(!read.ok && read.error).not.toMatch(/Nothing was saved/);
+    expect(describeError(new Error("x"))).toMatch(/Nothing was saved/);
+    vi.unstubAllGlobals();
   });
 });

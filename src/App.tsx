@@ -1,6 +1,7 @@
 // The app shell: loads the saved recipes, picks the screen from the page address (router.ts),
 // and passes data down. Real work is in storage.ts, validation.ts and the pages.
 import { useCallback, useEffect, useRef, useState } from "react";
+import BackupPanel from "./components/BackupPanel";
 import Header from "./components/Header";
 import { toggleFavoriteSaved } from "./home";
 import Home from "./pages/Home";
@@ -11,6 +12,7 @@ import Shopping from "./pages/Shopping";
 import { navigate, paths, searchAllowed, useRoute } from "./router";
 import { makeSamples, SAMPLES_FLAG, shouldAddSamples } from "./samples";
 import { loadRecipes, saveRecipes, type Recipe } from "./storage";
+import { announceRecipesChanged, onRecipesChanged } from "./sync";
 import { collectCustomIngredients } from "./validation";
 
 // localStorage can be blocked, so both of these are wrapped in try (patterns.md).
@@ -29,6 +31,7 @@ export default function App() {
   const [dropped, setDropped] = useState(0); // damaged entries that were ignored
   const [query, setQuery] = useState(""); // the text in the search box
   const [favError, setFavError] = useState("");
+  const [dataVersion, setDataVersion] = useState(0); // goes up after an import; used as a key so pages re-read
   const togglingIds = useRef(new Set<string>()); // recipes whose heart is being saved right now
 
   // Read all recipes from storage into the screen. Returns the list it read.
@@ -63,12 +66,36 @@ export default function App() {
     })();
   }, [reload]);
 
+  // Keep two open tabs in step: re-read recipes when another tab says it changed them, and when this tab
+  // comes back to the front (the fallback if BroadcastChannel is missing). Pantry and cooked pages listen
+  // for the "storage" event themselves.
+  useEffect(() => {
+    const again = () => { void reload(); };
+    const onVisible = () => { if (document.visibilityState === "visible") again(); };
+    const stopChannel = onRecipesChanged(again);
+    window.addEventListener("focus", again);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopChannel();
+      window.removeEventListener("focus", again);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [reload]);
+
+  // After an import: re-read recipes, make the pages re-read the pantry and cooked history, tell other tabs.
+  async function afterImport() {
+    await reload();
+    setDataVersion((n) => n + 1);
+    announceRecipesChanged();
+  }
+
   const extra = collectCustomIngredients(recipes);
 
   // After a save or delete: re-read first, so the next screen already shows the change.
   async function goAfter(hash: string) {
     const startedOn = window.location.hash;
     await reload();
+    announceRecipesChanged();
     if (window.location.hash !== startedOn) return; // the user moved elsewhere meanwhile: stay put
     navigate(hash);
   }
@@ -80,6 +107,7 @@ export default function App() {
     setRecipes((list) => list.filter((r) => r.id !== id));
     navigate(paths.home());
     await reload();
+    announceRecipesChanged();
   }
 
   // Heart tapped. Saves with toggleFavoriteSaved (it re-reads, flips, saves), then updates the screen
@@ -92,6 +120,7 @@ export default function App() {
       if (result.ok) {
         setFavError("");
         setRecipes((list) => list.map((r) => (r.id === id ? result.value : r)));
+        announceRecipesChanged();
       } else {
         setFavError(result.error);
       }
@@ -120,12 +149,12 @@ export default function App() {
     } else if (route.name === "edit") {
       screen = <RecipeForm key={recipe.id} recipe={recipe} knownCustom={extra} onSaved={(id) => void goAfter(paths.recipe(id))} />;
     } else {
-      screen = <RecipePage key={recipe.id} recipe={recipe} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} onDeleted={() => void goHomeAfterDelete(recipe.id)} />;
+      screen = <RecipePage key={`${recipe.id}-${dataVersion}`} recipe={recipe} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} onDeleted={() => void goHomeAfterDelete(recipe.id)} />;
     }
   } else if (route.name === "pantry") {
-    screen = <Pantry recipes={recipes} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} />;
+    screen = <Pantry key={dataVersion} recipes={recipes} extra={extra} onToggleFavorite={(id) => void toggleFavorite(id)} />;
   } else if (route.name === "shopping") {
-    screen = <Shopping recipes={recipes} extra={extra} />;
+    screen = <Shopping key={dataVersion} recipes={recipes} extra={extra} />;
   } else if (route.name === "home") {
     screen = <Home recipes={recipes} query={query} onToggleFavorite={(id) => void toggleFavorite(id)} />;
   } else {
@@ -143,6 +172,7 @@ export default function App() {
       {favError && <p className="warn page" role="alert">{favError}</p>}
       {dropped > 0 && <p className="warn page">{dropped} damaged saved entries were ignored.</p>}
       {screen}
+      {loaded && route.name === "home" && <BackupPanel onImported={() => void afterImport()} />}
     </>
   );
 }

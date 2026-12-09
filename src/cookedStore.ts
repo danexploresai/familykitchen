@@ -44,6 +44,15 @@ export function cookedForRecipes(c: Cooked, recipeIds: Iterable<string>): Cooked
   return out;
 }
 
+// Merge for import: start from what is saved, then for every recipe in `incoming` the file's count and date
+// replace the saved ones (file copy wins, same as recipes). Recipes not in the file keep their saved history.
+export function mergeCooked(base: Cooked, incoming: Cooked): Cooked {
+  return {
+    counts: { ...base.counts, ...incoming.counts },
+    last: { ...base.last, ...incoming.last },
+  };
+}
+
 // Turn anything (for example damaged saved text) into a safe Cooked.
 // Rules for each count: not a number, NaN, Infinity, negative or zero -> the entry is dropped;
 // a fraction (2.7) is rounded down; a huge number is cut to MAX_COOKED.
@@ -113,6 +122,16 @@ export function createCookedStore(storage: KeyValueStorage | null) {
     cook: (id: string, today: string = localDate()): Cooked => {
       if (!memoryOnly) current = loadCooked(storage).cooked;
       current = markCooked(current, id, today);
+      if (!saveCooked(storage, current)) {
+        memoryOnly = true;
+        saveFailed = true;
+      }
+      return current;
+    },
+    // Import: merge a whole (already checked) Cooked into the saved one with mergeCooked.
+    merge: (incoming: Cooked): Cooked => {
+      if (!memoryOnly) current = loadCooked(storage).cooked;
+      current = mergeCooked(current, incoming);
       if (!saveCooked(storage, current)) {
         memoryOnly = true;
         saveFailed = true;

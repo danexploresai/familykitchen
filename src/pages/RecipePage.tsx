@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import FavoriteButton from "../components/FavoriteButton";
 import PhotoTile from "../components/PhotoTile";
-import { sharedCookedStore } from "../cookedStore";
+import { COOKED_KEY, sharedCookedStore } from "../cookedStore";
 import { ingredientName } from "../ingredients";
 import { navigate, paths } from "../router";
 import { deleteRecipe, type Recipe } from "../storage";
@@ -35,6 +35,14 @@ export default function RecipePage({ recipe, extra, onToggleFavorite, onDeleted 
   // "I cooked this": the count and last date live in cookedStore.ts. This button never changes the pantry.
   const cookedStore = sharedCookedStore();
   const [cooked, setCooked] = useState(() => cookedStore.refresh());
+  // If another open tab changes the cooked history, show that change here.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === COOKED_KEY || e.key === null) setCooked(cookedStore.refresh());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [cookedStore]);
   // Ignore taps for 800 ms after "I cooked this" (the button looks disabled), so a double-tap counts once.
   const cookLock = useRef(makeLockout(800));
   const [cookLocked, setCookLocked] = useState(false);

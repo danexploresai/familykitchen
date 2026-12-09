@@ -29,16 +29,18 @@ export type Recipe = {
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 // Turn a browser error into a message a person can read.
-export function describeError(err: unknown): string {
+// "save" (the default) says nothing was saved; "read" says what is shown may be out of date.
+export function describeError(err: unknown, action: "save" | "read" = "save"): string {
   const name = err instanceof Error ? err.name : "";
-  if (name === "QuotaExceededError") {
+  const tail = action === "read" ? "What is shown may be out of date." : "Nothing was saved.";
+  if (name === "QuotaExceededError" && action === "save") {
     return "The browser's storage is full. Nothing was saved. Export a backup, then free some space.";
   }
   if (name === "SecurityError" || name === "InvalidStateError") {
-    return "This browser is blocking saved data (private browsing is the usual cause). Nothing was saved.";
+    return `This browser is blocking saved data (private browsing is the usual cause). ${tail}`;
   }
   const detail = err instanceof Error ? err.message : String(err);
-  return `Storage problem: ${detail}. Nothing was saved.`;
+  return `Storage problem: ${detail}. ${tail}`;
 }
 
 // Recipes saved by the milestone 1 prototype only had id, title, photo and createdAt.
@@ -143,7 +145,7 @@ export async function loadRecipes(): Promise<Result<{ recipes: Recipe[]; dropped
     const recipes = all.map(upgradeRecipe).filter(isRecipe).sort((a, b) => b.createdAt - a.createdAt);
     return { ok: true, value: { recipes, dropped: all.length - recipes.length } };
   } catch (err) {
-    return { ok: false, error: describeError(err) };
+    return { ok: false, error: describeError(err, "read") };
   } finally {
     db?.close();
   }
