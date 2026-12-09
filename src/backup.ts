@@ -1,7 +1,7 @@
 // Export all recipes to one JSON file, and import them back.
 // Import checks the whole file first. If anything is wrong it stops with a clear message
 // and changes nothing.
-import { isRecipe, saveRecipes, type Recipe, type Result } from "./storage";
+import { isRecipe, saveRecipes, upgradeRecipe, type Recipe, type Result } from "./storage";
 
 export const BACKUP_APP = "recipe-finder";
 export const BACKUP_VERSION = 1;
@@ -38,7 +38,8 @@ export function parseBackup(text: string): Result<Recipe[]> {
     return { ok: false, error: "The backup has no recipe list." };
   }
   // Refuse the whole file if any recipe is damaged, so a half-good import never happens.
-  const items: unknown[] = file.recipes;
+  // Old backups (milestone 1) lack the newer fields: fill them in first, then check.
+  const items: unknown[] = file.recipes.map(upgradeRecipe);
   const bad = items.findIndex((r) => !isRecipe(r));
   if (bad !== -1) {
     return { ok: false, error: `Recipe number ${bad + 1} in the file is damaged. Nothing was imported.` };

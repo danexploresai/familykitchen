@@ -1,181 +1,154 @@
-// Prototype page for milestone 1: buttons to try saving recipes with photos in IndexedDB.
-// All the real work is in storage.ts, photos.ts and backup.ts; this file only wires buttons to them.
-import { useEffect, useRef, useState } from "react";
-import { exportBackup, importBackup } from "./backup";
-import { dataUrlBytes, shrinkPhoto } from "./photos";
-import { clearRecipes, loadRecipes, saveRecipes, type Recipe } from "./storage";
+// The app shell: loads the saved recipes, picks the screen from the page address (router.ts),
+// and passes data down. Real work is in storage.ts, validation.ts and the pages.
+// The home page here is simple on purpose: milestone 4 gives it the banner, rows and search.
+import { useCallback, useEffect, useState } from "react";
+import PhotoTile from "./components/PhotoTile";
+import RecipeForm from "./pages/RecipeForm";
+import RecipePage from "./pages/RecipePage";
+import { navigate, paths, useRoute } from "./router";
+import { makeSamples, SAMPLES_FLAG, shouldAddSamples } from "./samples";
+import { loadRecipes, saveRecipes, type Recipe } from "./storage";
+import { collectCustomIngredients } from "./validation";
 
-type Summary = { count: number; dropped: number; photoBytes: number };
+// localStorage can be blocked, so both of these are wrapped in try (patterns.md).
+function samplesAlreadyAdded(): boolean {
+  try { return localStorage.getItem(SAMPLES_FLAG) !== null; } catch { return false; }
+}
+function rememberSamplesAdded(): void {
+  try { localStorage.setItem(SAMPLES_FLAG, "1"); } catch { /* blocked: nothing more we can do */ }
+}
 
 export default function App() {
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const route = useRoute();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [photo, setPhoto] = useState<string | null>(null); // the shrunk photo chosen by the user
-  const [photoInfo, setPhotoInfo] = useState("No photo chosen yet.");
-  const [message, setMessage] = useState(""); // green-ish note: what just happened
-  const [error, setError] = useState(""); // warning: what went wrong
-  const [confirmClear, setConfirmClear] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const importInput = useRef<HTMLInputElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [dropped, setDropped] = useState(0); // damaged entries that were ignored
 
-  // Read everything back from IndexedDB and update the numbers on screen.
-  async function refresh(): Promise<void> {
+  // Read all recipes from storage into the screen. Returns the list it read.
+  const reload = useCallback(async (): Promise<Recipe[]> => {
     const r = await loadRecipes();
     if (!r.ok) {
-      setError(r.error);
-      setSummary({ count: 0, dropped: 0, photoBytes: 0 }); // stop showing "Reading..." forever
-      return;
+      setLoadError(r.error);
+      setLoaded(true);
+      return [];
     }
+    setLoadError("");
     setRecipes(r.value.recipes);
-    setSummary({
-      count: r.value.recipes.length,
-      dropped: r.value.dropped,
-      photoBytes: r.value.recipes.reduce((sum, x) => sum + (x.photo ? dataUrlBytes(x.photo) : 0), 0),
-    });
-  }
-
-  // When the page opens (this is also what a reload does), read the saved recipes.
-  useEffect(() => {
-    void refresh();
+    setDropped(r.value.dropped);
+    setLoaded(true);
+    return r.value.recipes;
   }, []);
 
-  // Run an action with the buttons switched off, and show any failure as a warning.
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      await action();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    }
-    setBusy(false);
-  }
-
-  // The user picked a photo: shrink it in the browser and remember the small version.
-  function onPickPhoto(file: File | undefined) {
-    if (!file) return;
-    void run(async () => {
-      const small = await shrinkPhoto(file);
-      setPhoto(small);
-      setPhotoInfo(
-        `Chosen: ${(file.size / 1_000_000).toFixed(1)} MB original, shrunk to ${(dataUrlBytes(small) / 1000).toFixed(0)} KB.`,
-      );
-    });
-  }
-
-  // Save 30 recipes (all with the chosen photo) in one go.
-  function addThirty() {
-    void run(async () => {
-      const now = Date.now();
-      const batch: Recipe[] = Array.from({ length: 30 }, (_, i) => ({
-        id: crypto.randomUUID(),
-        title: `Test recipe ${i + 1}`,
-        photo,
-        createdAt: now + i,
-      }));
-      const r = await saveRecipes(batch);
-      if (!r.ok) setError(r.error);
-      else setMessage(`Saved ${r.value} recipes${photo ? " with photos" : " (no photo chosen)"}.`);
-      await refresh();
-    });
-  }
-
-  // Export everything saved to one JSON file the browser downloads.
-  function doExport() {
-    void run(async () => {
-      const r = await loadRecipes();
-      if (!r.ok) {
-        setError(r.error);
-        return;
+  // When the page opens: read recipes, and on the very first run add the 3 samples.
+  useEffect(() => {
+    void (async () => {
+      const first = await reload();
+      const added = samplesAlreadyAdded();
+      if (shouldAddSamples(first.length, added)) {
+        const saved = await saveRecipes(makeSamples(Date.now()));
+        if (saved.ok) {
+          rememberSamplesAdded();
+          await reload();
+        }
+      } else if (first.length > 0 && !added) {
+        rememberSamplesAdded(); // there is already data, so never add samples later
       }
-      const text = exportBackup(r.value.recipes);
-      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "recipe-finder-backup.json";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000); // give the download time to start
-      setMessage(`Exported ${r.value.recipes.length} recipes (${(text.length / 1_000_000).toFixed(1)} MB file).`);
-    });
+    })();
+  }, [reload]);
+
+  const extra = collectCustomIngredients(recipes);
+
+  // After a save or delete: re-read first, so the next screen already shows the change.
+  async function goAfter(hash: string) {
+    const startedOn = window.location.hash;
+    await reload();
+    if (window.location.hash !== startedOn) return; // the user moved elsewhere meanwhile: stay put
+    navigate(hash);
   }
 
-  // Import a backup file. A wrong file shows an error and changes nothing.
-  function doImport(file: File | undefined) {
-    if (!file) return;
-    void run(async () => {
-      const r = await importBackup(await file.text());
-      if (!r.ok) setError(r.error);
-      else setMessage(`Imported ${r.value} recipes.`);
-      await refresh();
-    });
-    if (importInput.current) importInput.current.value = ""; // allow picking the same file again
+  // After a delete: drop the recipe from the screen's list and go home at once (no "not found" flash),
+  // then re-read in the background. If that re-read fails, the deleted recipe is still gone from the list.
+  async function goHomeAfterDelete(id: string) {
+    setRecipes((list) => list.filter((r) => r.id !== id));
+    navigate(paths.home());
+    await reload();
   }
 
-  // Clear needs two taps (no confirm() pop-ups, patterns.md).
-  function doClear() {
-    if (!confirmClear) {
-      setConfirmClear(true);
-      return;
+  // Pick the screen.
+  let screen;
+  if (!loaded) {
+    screen = <main className="page"><p className="muted">Loading recipes...</p></main>;
+  } else if (route.name === "new") {
+    screen = <RecipeForm key="new" recipe={null} knownCustom={extra} onSaved={(id) => void goAfter(paths.recipe(id))} />;
+  } else if (route.name === "edit" || route.name === "recipe") {
+    const recipe = recipes.find((r) => r.id === route.id);
+    if (!recipe) {
+      screen = <NotFound text="That recipe was not found. It may have been deleted." />;
+    } else if (route.name === "edit") {
+      screen = <RecipeForm key={recipe.id} recipe={recipe} knownCustom={extra} onSaved={(id) => void goAfter(paths.recipe(id))} />;
+    } else {
+      screen = <RecipePage key={recipe.id} recipe={recipe} extra={extra} onDeleted={() => void goHomeAfterDelete(recipe.id)} />;
     }
-    setConfirmClear(false);
-    void run(async () => {
-      const r = await clearRecipes();
-      if (!r.ok) setError(r.error);
-      else setMessage("All recipes cleared.");
-      await refresh();
-    });
+  } else if (route.name === "home") {
+    screen = <HomeList recipes={recipes} />;
+  } else {
+    screen = <NotFound text="That page does not exist." />;
   }
 
   return (
-    <main>
-      <h1>Recipe finder: storage prototype</h1>
-
-      <p className="total" aria-live="polite">
-        {summary === null
-          ? "Reading saved recipes..."
-          : `Saved recipes: ${summary.count} (photos ${(summary.photoBytes / 1_000_000).toFixed(1)} MB)`}
-      </p>
-      {summary !== null && summary.dropped > 0 && (
-        <p className="warn">{summary.dropped} damaged entries were ignored.</p>
+    <>
+      <header className="site-header">
+        <a className="logo" href={paths.home()}>Recipe<span>Finder</span></a>
+        <a className="btn primary" href={paths.newRecipe()}>Add recipe</a>
+      </header>
+      {loadError && (
+        <p className="warn page" role="alert">
+          Saved recipes could not be read. {loadError}
+        </p>
       )}
-      {error && <p className="warn" role="alert">{error}</p>}
-      {message && <p className="note">{message}</p>}
+      {dropped > 0 && <p className="warn page">{dropped} damaged saved entries were ignored.</p>}
+      {screen}
+    </>
+  );
+}
 
-      <label htmlFor="photo">1. Choose a photo (any size, for example 5 MB)</label>
-      <input id="photo" type="file" accept="image/*" disabled={busy}
-        onChange={(e) => onPickPhoto(e.target.files?.[0])} />
-      <p className="muted">{photoInfo}</p>
+function NotFound({ text }: { text: string }) {
+  return (
+    <main className="page">
+      <h1>Not found</h1>
+      <p>{text}</p>
+      <a className="btn" href={paths.home()}>Back to all recipes</a>
+    </main>
+  );
+}
 
-      <div className="row">
-        <button className="primary" disabled={busy} onClick={addThirty}>2. Add 30 recipes</button>
-      </div>
-      <div className="row">
-        <button disabled={busy} onClick={() => window.location.reload()}>3. Reload page</button>
-        <button disabled={busy} onClick={doExport}>4. Export</button>
-      </div>
-      <div className="row">
-        <button disabled={busy} onClick={doClear}>
-          {confirmClear ? "Sure? Tap again to clear" : "5. Clear"}
-        </button>
-        {confirmClear && <button disabled={busy} onClick={() => setConfirmClear(false)}>Cancel</button>}
-      </div>
-
-      <label htmlFor="import">6. Import a backup file</label>
-      <input id="import" type="file" accept=".json,application/json" ref={importInput} disabled={busy}
-        onChange={(e) => doImport(e.target.files?.[0])} />
-
-      <h2>Saved</h2>
-      <ul>
-        {/* React shows titles as plain text, never as HTML. */}
-        {recipes.slice(0, 10).map((r) => (
+// A plain list of recipe cards, and the "No recipes yet" state.
+function HomeList({ recipes }: { recipes: Recipe[] }) {
+  if (recipes.length === 0) {
+    return (
+      <main className="page empty">
+        <h1>No recipes yet</h1>
+        <p>Add your first recipe to get started.</p>
+        <a className="btn primary" href={paths.newRecipe()}>Add recipe</a>
+      </main>
+    );
+  }
+  return (
+    <main className="page">
+      <h1>All recipes</h1>
+      <ul className="cards plain">
+        {recipes.map((r) => (
           <li key={r.id}>
-            {r.title}
-            {r.photo && <img className="thumb" src={r.photo} alt="" />}
+            <a className="card" href={paths.recipe(r.id)}>
+              <div className="card-photo"><PhotoTile photo={r.photo} title={r.title} /></div>
+              <div className="card-body">
+                {r.sample && <span className="badge">Sample</span>}
+                <strong>{r.title}</strong>
+              </div>
+            </a>
           </li>
         ))}
-        {recipes.length > 10 && <li>...and {recipes.length - 10} more</li>}
-        {recipes.length === 0 && <li>No recipes saved.</li>}
       </ul>
     </main>
   );

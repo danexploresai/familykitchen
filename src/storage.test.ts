@@ -5,13 +5,17 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearRecipes, DB_NAME, loadRecipes, saveRecipes, STORE, type Recipe } from "./storage";
+import { clearRecipes, DB_NAME, deleteRecipe, isRecipe, upgradeRecipe, loadRecipes, saveRecipes, STORE, type Recipe } from "./storage";
 
 const JPEG = "data:image/jpeg;base64,";
 
 // Make a test recipe. photoBytes is the size of the fake photo text.
 function recipe(n: number, photoBytes = 100): Recipe {
-  return { id: `r${n}`, title: `Recipe ${n}`, photo: JPEG + "A".repeat(photoBytes), createdAt: 1000 + n };
+  return {
+    id: `r${n}`, title: `Recipe ${n}`, photo: JPEG + "A".repeat(photoBytes), createdAt: 1000 + n,
+    ingredients: ["egg"], customIngredients: [], amounts: "", steps: "", minutes: null, servings: null,
+    category: "Dinner", sample: false,
+  };
 }
 
 beforeEach(() => {
@@ -70,7 +74,7 @@ describe("saving and loading", () => {
 
 describe("refusing invalid recipes", () => {
   it("refuses the whole batch and writes nothing if one recipe is invalid", async () => {
-    const bad = { id: "a", title: "Real recipe", photo: "data:,", createdAt: 1 };
+    const bad = { ...recipe(2), photo: "data:," }; // a broken photo
     const r = await saveRecipes([recipe(1), bad]);
     expect(r.ok).toBe(false);
     expect(!r.ok && r.error).toMatch(/Nothing was saved/);
@@ -132,5 +136,52 @@ describe("damaged saved data", () => {
     expect(loaded.ok).toBe(true);
     expect(loaded.ok && loaded.value.recipes.map((r) => r.id).sort()).toEqual(["ok2", "r1"]);
     expect(loaded.ok && loaded.value.dropped).toBe(4);
+  });
+});
+
+describe("deleting a recipe", () => {
+  it("removes only that recipe", async () => {
+    await saveRecipes([recipe(1), recipe(2)]);
+    expect((await deleteRecipe("r1")).ok).toBe(true);
+    const loaded = await loadRecipes();
+    expect(loaded.ok && loaded.value.recipes.map((r) => r.id)).toEqual(["r2"]);
+  });
+
+  it("deleting an id that does not exist is not an error", async () => {
+    expect((await deleteRecipe("nope")).ok).toBe(true);
+  });
+
+  it("blocked storage gives a clear error", async () => {
+    vi.stubGlobal("indexedDB", undefined);
+    const r = await deleteRecipe("r1");
+    expect(!r.ok && r.error).toMatch(/Storage problem/);
+  });
+});
+
+describe("recipes saved by the old prototype (only id, title, photo, createdAt)", () => {
+  const old = { id: "old1", title: "Old one", photo: null, createdAt: 5 };
+
+  it("are filled in with empty fields and still load", async () => {
+    const db = await openDB(DB_NAME, 1, { upgrade(d) { d.createObjectStore(STORE, { keyPath: "id" }); } });
+    await db.put(STORE, old);
+    db.close();
+    const loaded = await loadRecipes();
+    expect(loaded.ok && loaded.value.dropped).toBe(0);
+    expect(loaded.ok && loaded.value.recipes[0]).toEqual({
+      ...old, ingredients: [], customIngredients: [], amounts: "", steps: "",
+      minutes: null, servings: null, category: "", sample: false,
+    });
+  });
+
+  it("upgradeRecipe leaves wrong-typed fields alone so isRecipe still refuses them", () => {
+    expect(isRecipe(upgradeRecipe({ ...old, ingredients: "egg" }))).toBe(false);
+    expect(isRecipe(upgradeRecipe({ ...old, minutes: "ten" }))).toBe(false);
+    expect(isRecipe(upgradeRecipe({ ...old, customIngredients: [{ id: 1 }] }))).toBe(false);
+    expect(isRecipe(upgradeRecipe(old))).toBe(true);
+  });
+
+  it("a new recipe with a missing field is refused when saving", async () => {
+    const half = { id: "x", title: "x", photo: null, createdAt: 1 } as unknown as Recipe;
+    expect((await saveRecipes([half])).ok).toBe(false);
   });
 });

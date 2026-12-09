@@ -7,7 +7,11 @@ import { exportBackup, importBackup, parseBackup } from "./backup";
 import { clearRecipes, loadRecipes, saveRecipes, type Recipe } from "./storage";
 
 const JPEG = "data:image/jpeg;base64,";
-const recipe = (n: number): Recipe => ({ id: `r${n}`, title: `Recipe ${n}`, photo: JPEG + "QUJD", createdAt: n });
+const recipe = (n: number): Recipe => ({
+  id: `r${n}`, title: `Recipe ${n}`, photo: JPEG + "QUJD", createdAt: n,
+  ingredients: ["egg", "milk"], customIngredients: [{ id: "my-sauce", name: "My sauce", category: "My ingredients" }],
+  amounts: "2 eggs", steps: "Mix.\nCook.", minutes: 20, servings: 4, category: "Dinner", sample: false,
+});
 
 beforeEach(() => { vi.stubGlobal("indexedDB", new IDBFactory()); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -67,6 +71,14 @@ describe("bad import files: clear error, nothing overwritten", () => {
       expect(await savedIds()).toEqual(["r1"]); // nothing added, nothing removed
     });
   }
+
+  it("an old backup (recipes with only id, title, photo, createdAt) still imports", () => {
+    const oldRecipe = { id: "o1", title: "Old", photo: null, createdAt: 1 };
+    const file = JSON.stringify({ app: "recipe-finder", version: 1, recipes: [oldRecipe] });
+    const parsed = parseBackup(file);
+    expect(parsed.ok && parsed.value[0].ingredients).toEqual([]);
+    expect(parsed.ok && parsed.value[0].sample).toBe(false);
+  });
 
   it("parseBackup accepts a good file", () => {
     expect(parseBackup(exportBackup([recipe(1)])).ok).toBe(true);
