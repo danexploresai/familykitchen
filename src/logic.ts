@@ -1,56 +1,113 @@
 // The "brain": pure functions with no React and no browser code, so Vitest can check them.
-// State is a list of actions. The total is worked out from the list, so Undo just removes the last one.
+// Matching is by ingredient id only. Salt, pepper and water are assumed. No amounts, no substitutes.
+import { ingredientName, isAssumed } from "./ingredients";
+import type {
+  CookedCounts, Ingredient, MatchableRecipe, NearMatch, PantryResults, ShoppingItem, ShoppingList,
+} from "./types";
 
-export type Action = { note: string; amount: number };
-export type State = { actions: Action[] };
+// How many items the shopping list shows.
+export const SHOPPING_LIMIT = 5;
 
-// A fresh, empty state.
-export function newState(): State {
-  return { actions: [] };
+// The ingredients a recipe really needs: no repeats, and no assumed items.
+function neededIds(recipe: MatchableRecipe): string[] {
+  return [...new Set(recipe.ingredients)].filter((id) => !isAssumed(id));
 }
 
-// Add one action. Returns a NEW state (the old one is left alone).
-export function add(state: State, note: string): State {
-  const clean = String(note || "").trim().slice(0, 40);
-  return { ...state, actions: [...state.actions, { note: clean, amount: 1 }] };
+// Which of a recipe's needed ingredients are not in the pantry (in the recipe's own order).
+export function missingIds(recipe: MatchableRecipe, have: string[]): string[] {
+  const haveSet = new Set(have);
+  return neededIds(recipe).filter((id) => !haveSet.has(id));
 }
 
-// Decide which state a change should start from. Normally that is the saved copy (another open tab
-// may have changed it). But if saving has failed, or the saved copy couldn't be read (null), keep
-// working from memory, or the list would be wiped / new actions lost.
-export function chooseState(current: State, saved: State | null, storageOk: boolean): State {
-  if (!storageOk || saved === null) return current;
-  return saved;
-}
+// Sort the pantry results. Recipes keep their given order, near matches go fewest-missing first.
+// With an empty pantry both lists are empty (the screen shows "Tick what you have to see recipes").
+export function matchRecipes<R extends MatchableRecipe>(
+  recipes: R[], have: string[], extra: Ingredient[] = [],
+): PantryResults<R> {
+  const results: PantryResults<R> = { canMakeNow: [], missing1or2: [] };
+  // Assumed items (salt, pepper, water) can be ticked but must never matter, so ignore them here.
+  if (have.filter((id) => !isAssumed(id)).length === 0) return results;
 
-// Remove the last action. Does nothing if the list is empty.
-export function undo(state: State): State {
-  if (state.actions.length === 0) return state;
-  return { ...state, actions: state.actions.slice(0, -1) };
-}
-
-// Work out the total from the list.
-export function total(state: State): number {
-  return state.actions.reduce((sum, a) => sum + a.amount, 0);
-}
-
-// Turn saved text back into a state. Anything that doesn't fit is dropped; bad data gives an empty state.
-export function loadState(raw: string | null): State {
-  let data: unknown;
-  try {
-    data = JSON.parse(raw as string);
-  } catch {
-    return newState();
+  for (const recipe of recipes) {
+    const missing = missingIds(recipe, have);
+    if (missing.length === 0) {
+      results.canMakeNow.push(recipe);
+    } else if (missing.length <= 2) {
+      results.missing1or2.push({
+        recipe,
+        missingIds: missing,
+        missingNames: missing.map((id) => ingredientName(id, extra)),
+      });
+    }
+    // 3 or more missing: left out.
   }
-  if (!data || typeof data !== "object" || !Array.isArray((data as { actions?: unknown }).actions)) {
-    return newState();
-  }
-  const actions = ((data as { actions: unknown[] }).actions)
-    .filter((a): a is Action => {
-      if (!a || typeof a !== "object") return false;
-      const { note, amount } = a as Record<string, unknown>;
-      return typeof note === "string" && typeof amount === "number" && Number.isFinite(amount);
-    })
-    .map((a) => ({ note: a.note.slice(0, 40), amount: a.amount }));
-  return { actions };
+  // Array.sort is stable, so recipes with the same number missing keep their order.
+  results.missing1or2.sort((a, b) => a.missingIds.length - b.missingIds.length);
+  return results;
 }
+
+// Usage score for one ingredient: saved recipes that use it + times those recipes were cooked.
+export function usageScore(id: string, recipes: MatchableRecipe[], cooked: CookedCounts): number {
+  let score = 0;
+  for (const recipe of recipes) {
+    if (recipe.ingredients.includes(id)) {
+      // Only the object's own keys count (not "constructor" etc.), and only real numbers.
+      const times = Object.hasOwn(cooked, recipe.id) ? cooked[recipe.id] : 0;
+      score += 1 + (Number.isFinite(times) ? times : 0);
+    }
+  }
+  return score;
+}
+
+// Build the shopping list: Running low items first, then items missing from "Missing 1 or 2" recipes.
+// Each group is ranked by score (high to low), ties broken by name. The first 5 overall are kept.
+export function buildShoppingList(
+  recipes: MatchableRecipe[],
+  have: string[],
+  runningLow: string[],
+  cooked: CookedCounts,
+  extra: Ingredient[] = [],
+): ShoppingList {
+  if (recipes.length === 0) return { status: "no-recipes", items: [] };
+
+  // Group 1: Running low (assumed items are never listed; repeats removed).
+  const lowIds = [...new Set(runningLow)].filter((id) => !isAssumed(id));
+
+  // Group 2: items missing from near-match recipes, remembering which recipes need each one.
+  const neededBy = new Map<string, string[]>();
+  for (const near of matchRecipes(recipes, have, extra).missing1or2) {
+    for (const id of near.missingIds) {
+      if (lowIds.includes(id)) continue; // already in group 1
+      neededBy.set(id, [...(neededBy.get(id) ?? []), near.recipe.title]);
+    }
+  }
+
+  const makeItem = (id: string, source: ShoppingItem["source"]): ShoppingItem => ({
+    id,
+    name: ingredientName(id, extra),
+    score: usageScore(id, recipes, cooked),
+    source,
+    reason: source === "running-low"
+      ? "Running low"
+      : `Missing for ${(neededBy.get(id) ?? []).join(", ")}`,
+  });
+
+  // Highest score first; same score: by name, then id, so the order never changes between runs.
+  const rank = (a: ShoppingItem, b: ShoppingItem) =>
+    b.score - a.score || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+
+  const low = lowIds.map((id) => makeItem(id, "running-low")).sort(rank);
+  const fill = [...neededBy.keys()].map((id) => makeItem(id, "missing")).sort(rank);
+
+  const items = [...low, ...fill].slice(0, SHOPPING_LIMIT);
+  return { status: items.length === 0 ? "nothing-to-buy" : "ok", items };
+}
+
+// Search recipes by part of the title, ignoring capital letters. An empty search returns everything.
+export function searchRecipes<R extends { title: string }>(recipes: R[], query: string): R[] {
+  const q = query.trim().toLowerCase();
+  if (q === "") return recipes;
+  return recipes.filter((r) => r.title.toLowerCase().includes(q));
+}
+
+export type { NearMatch };

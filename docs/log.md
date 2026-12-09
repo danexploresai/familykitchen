@@ -14,3 +14,7 @@ Newest at the bottom.
 - Decisions: photos stored as JPEG data-URL text; import merges by id (file copy wins on same id; revisit in milestone 7); extra backup test file added; starter logic.ts/logic.test.ts left until milestone 8. Later: clear photo picker after failed pick; add tx.done storage-full test.
 - Launch config "recipe-finder" added to .claude\launch.json (port 5190).
 - 2026-12-08: Waiting for Dan's OK on milestone 1.
+- 2026-12-08: Milestone 1 approved by Dan 2026-12-08. Continuing here.
+- 2026-12-08: Started milestone 2: ingredient list and logic (23:02).
+- 2026-12-08: Milestone 2 check done (2 rounds). Round 2 reviewer: pass, no new bugs. Evidence: 69 tests passed in 4 files; tsc and build pass; all 8 Done means items (#6-9 logic, #18-21 logic) covered by tests and reviewer probes. No browser check (nothing visible). Round 1 found two edge cases (inherited "constructor" id in cooked counts; salt-only pantry counted as non-empty), both fixed.
+- Decisions: cooked counts are a separate map recipe id -> count; score = per recipe using the item, 1 + its cooked count; Running low items first, then fill items, each ranked by score then name; shopping list status ok / no-recipes / nothing-to-buy. Recipe type gets ingredients in milestone 3. For milestone 6: clamp or reject negative cooked counts when wiring in cooked store and backup import.
