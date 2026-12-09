@@ -10,3 +10,9 @@ Run these in this folder, in a terminal:
 4. `npm run build` checks the code types and makes the finished site in `dist\`.
 
 More notes: `docs\handoff.md`. Files: `src\logic.ts` holds the matching and shopping-list rules (used by the Pantry and Shopping pages).
+
+## Photo credits
+The 3 sample recipes use these photos (shrunk to 1200 px wide, location data removed). There is no credit line inside the app.
+- Chicken fried rice: Wikimedia Commons, CC0, by Andy Li (Onthewings).
+- Veggie omelette: Pexels, by Serdar Goksu. Pexels Licence, credit not required.
+- Garlic butter pasta: Pexels, by adrian vieriu (printexstar). Pexels Licence, credit not required.

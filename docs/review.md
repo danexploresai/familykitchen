@@ -54,3 +54,34 @@ Checked and clean: no network calls, no outside fonts or scripts, no copied bran
 - A real phone: phone widths were emulated in desktop Chrome.
 - Browsers other than Chrome.
 - `npm install` from scratch.
+
+## v2 round 1: photos for the 3 sample recipes
+
+_Date: 2026-12-09. Reviewed by the `app-reviewer` helper on the uncommitted changes (samplePhotos.ts, src\assets\samples\*.jpg, samples.ts, App.tsx, samples.test.ts, README.md). Read and run only._
+
+| # | Check | Result | How it was checked |
+|---|---|---|---|
+| 1 | Tests and build | Pass | `npm test`: 214 pass in 13 files. `npm run build`: tsc and vite pass. One warning: JS chunk 641 kB (362 kB gzip) is over 500 kB, because about 370 kB of it is the 3 photos as text. Does not matter for an app that runs on this computer (loads from disk/localhost once). |
+| 2 | Photos on Home, recipe pages, phones | Pass | Headless Chrome, fresh profile, dev server: banner + 3 cards show photos (4 images loaded, 0 letter tiles) at 1280, 375 and 320 px; each recipe page shows its photo; no sideways scroll; no clipped text found. Omelette (1200x531) and rice crops look fine in the 340 px banner and 220 px phone banner; white title is readable on the light rice and pasta. |
+| 3 | Upgrade path | Pass | Seeded old v1 state (3 samples with photo null, samples-added=1, no photo flag, plus my own recipe with no photo, pasta a favorite). First load: 3 samples got photos, flag set, own recipe still null, favorite kept. Second load: 0 IndexedDB writes, 1 navigation (no loop). Mixed case: sample with its own photo untouched, deleted sample stays deleted, only the null one filled. After flag set, a sample photo set back to null stays null across 2 reloads. Save made to fail: flag stays unset, nothing lost, next normal load upgrades. Two tabs: tab A showing old tiles switched to photos when tab B did the upgrade (via the sync channel, no focus); a heart in B then showed in A's Favorites. In dev, StrictMode runs the upgrade twice and writes the same 3 records twice (harmless; production runs once). |
+| 4 | Export then Import | Pass | Real download: one 371 kB file (3 photos about 120, 80, 76 kB as base64). Wiped recipes, imported through the file input: "Imported 3 recipes", photos byte-identical to the export, favorite restored. |
+| 5 | Privacy | Pass | Each JPEG holds only JFIF, an sRGB ICC profile and image data: no Exif, GPS, XMP or camera tags. Network log: 46 requests, all to 127.0.0.1. Only the three 1200 px JPEGs are in the project; no originals. |
+| 6 | Code | Pass, with notes | samplePhotos.ts decodes byte-for-byte to the 3 .jpg files. Upgrade effect: no loop (runs once on mount, flag set only after a good save or when nothing needs changing; blocked storage skips it). README credits match the log. Notes below. |
+| 7 | Photos by eye | Pass | All three look appetising; no text, no faces, no hands. |
+
+### Findings
+| Severity | Finding |
+|---|---|
+| Should fix (docs) | `brief.md` "Must not do" says no photos copied "from anywhere else". The 3 free-licence stock photos break that line as written, even though Dan approved them (log, 2026-12-09). Record the exception in the brief so the contract matches the app. |
+| Should fix | The upgrade steps in `App.tsx:75-87` (flag only on success, no repeat, flag blocked = skip) have no automated test; only `samplesNeedingPhotos` is tested. Checked by hand only (above). Moving the steps into a function tested with fake-indexeddb would keep them safe in later changes. |
+| Later | Small race in `App.tsx:76-79`: read and save are two separate IndexedDB transactions. If, in that few-millisecond gap on the first load after updating, a heart is tapped or another tab edits a sample, the upgrade write puts back the older copy (heart or edit lost). Fix: read and write in one readwrite transaction. Not seen in testing. |
+| Later | No script in the project regenerates `samplePhotos.ts` from the .jpg files, and no test checks they match (they match today). |
+| Later | Importing an old v1 backup after the upgrade brings back photo-less samples (file wins) and they stay without photos. By design. |
+| Later | Pasta photo shows extra pieces (chicken or mushroom) not in the recipe; omelette photo shows herbs and salad rather than pepper and onion. Cosmetic. |
+
+No must-fix found.
+
+### Not checked
+- Whether the photos really come from the stated pages and licences (no web lookup made; credits checked against log.md only).
+- The production build in a browser (dev server only); a real phone; browsers other than Chrome.
+- Note: port 5190 already had a recipe-finder dev server running from an earlier session; the review used its own server on 5191 and stopped it afterwards.

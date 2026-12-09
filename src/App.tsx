@@ -10,7 +10,7 @@ import RecipeForm from "./pages/RecipeForm";
 import RecipePage from "./pages/RecipePage";
 import Shopping from "./pages/Shopping";
 import { navigate, paths, searchAllowed, useRoute } from "./router";
-import { makeSamples, SAMPLES_FLAG, shouldAddSamples } from "./samples";
+import { makeSamples, SAMPLE_PHOTOS_FLAG, SAMPLES_FLAG, samplesNeedingPhotos, shouldAddSamples } from "./samples";
 import { loadRecipes, saveRecipes, type Recipe } from "./storage";
 import { announceRecipesChanged, onRecipesChanged } from "./sync";
 import { collectCustomIngredients } from "./validation";
@@ -21,6 +21,14 @@ function samplesAlreadyAdded(): boolean {
 }
 function rememberSamplesAdded(): void {
   try { localStorage.setItem(SAMPLES_FLAG, "1"); } catch { /* blocked: nothing more we can do */ }
+}
+
+// The one-time photo upgrade for samples saved before they had photos (flag in localStorage).
+function samplePhotosDone(): boolean {
+  try { return localStorage.getItem(SAMPLE_PHOTOS_FLAG) !== null; } catch { return true; } // blocked: skip, don't repeat
+}
+function rememberSamplePhotosDone(): void {
+  try { localStorage.setItem(SAMPLE_PHOTOS_FLAG, "1"); } catch { /* blocked */ }
 }
 
 export default function App() {
@@ -62,6 +70,20 @@ export default function App() {
         }
       } else if (first.length > 0 && !added) {
         rememberSamplesAdded(); // there is already data, so never add samples later
+      }
+      // One time: give old samples (saved without a photo) their new photo. Read fresh right before saving.
+      if (!samplePhotosDone()) {
+        const fresh = await loadRecipes();
+        if (fresh.ok) {
+          const upgraded = samplesNeedingPhotos(fresh.value.recipes);
+          if (upgraded.length === 0 || (await saveRecipes(upgraded)).ok) {
+            rememberSamplePhotosDone();
+            if (upgraded.length > 0) {
+              await reload();
+              announceRecipesChanged(); // other open tabs re-read
+            }
+          }
+        }
       }
     })();
   }, [reload]);

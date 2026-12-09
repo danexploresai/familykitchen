@@ -20,7 +20,7 @@ Laptop first. The layout also works on a phone-sized screen. Runs on Dan's compu
 8. **"I cooked this" button** on each recipe page. It adds to that recipe's cooked count (with the date) so the shopping list favors what Dan really makes. It does not change the pantry by itself.
 
 ## Must not do
-- Copy text, photos, logos, code, recipes or ingredient lists from Food.com, Supercook or anywhere else.
+- Copy text, photos, logos, code, recipes or ingredient lists from Food.com, Supercook or anywhere else. Exception (Dan approved, 2026-12-09): the 3 sample photos are free-licence stock photos (CC0 and Pexels), credited in README.md.
 - Use a recipe API or any outside service. Own recipes only.
 - Show ads, require sign-in, or send anything off the computer.
 - Put Dan's personal details on any page.
