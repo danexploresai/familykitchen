@@ -61,3 +61,10 @@ Newest at the bottom.
 - 2026-12-09: v2 round 1 (Dan's request): photos for the 3 sample recipes. Dan approved the change list. Photos (all need no credit): rice = Wikimedia Commons CC0 by Andy Li (Onthewings); omelette = Pexels 26161037 by Serdar Goksu; pasta = Pexels 11654236 by adrian vieriu (printexstar). Originals in the session scratch folder, not in the project. Builder next, then app-reviewer.
 - 2026-12-09: v2 round 1 build done by builder (not committed yet): 3 sample photos (121, 80, 76 KB, EXIF stripped), one-time upgrade for existing null-photo samples (flag recipe-finder-sample-photos-v1), 214 tests, build passes, README photo credits. Not yet tried in a browser. Next: app-reviewer.
 - 2026-12-09: v2 round 1 review: pass, 7 of 7, no must-fix. 214 tests, build ok, real browser (fresh profile and old-sample upgrade, two tabs, export/import, no network, no EXIF). Brief line 23 updated with the stock-photo exception Dan approved. Later: upgrade read+write in one transaction (tiny race on first load); test for the App.tsx upgrade steps; script to rebuild samplePhotos.ts; old v1 backups bring back photo-less samples; pasta photo shows extra pieces, omelette shows herbs not pepper (cosmetic).
+
+2026-12-09: Dan put the built site (dist\) online on Cloudflare: https://rough-lab-112e.danexploreslife.workers.dev/ . Home page loads with the 3 samples, no console errors. To update: npm run build, then Dan uploads dist\ again.
+
+- 2026-12-09: Dan asked for add/delete of pantry categories and items, and later a phone app (version 2). He chose two levels, delete anything, block when a recipe uses it, pantry editing first. Brief updated. Waiting for Dan's OK on brief.
+- 2026-12-09: Dan added: recall the default pantry items if the pantry gets messy. Added "Reset to default pantry" to the brief. Still waiting for Dan's OK on brief.
+- Brief approved by Dan 2026-12-09 (pantry editing, with Reset to default pantry).
+- Plan for pantry editing written. Waiting for Dan's OK on plan.

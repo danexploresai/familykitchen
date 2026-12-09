@@ -84,3 +84,43 @@ None.
 - Buy sizes per item (for example eggs = 1 dozen).
 - Exact pantry amounts with units.
 - Cooking a recipe automatically lowers pantry amounts.
+
+## Update 2026-12-09: edit pantry categories and items
+
+_Confirmed by Dan: yes, 2026-12-09_
+
+Two levels: category, then items (Dan). Built-in ones can be deleted too (Dan). Deleting something a recipe uses is blocked (Dan).
+
+### Must do
+1. Add and delete categories on the Pantry page.
+2. Add and delete items inside a category, for example "Furikake" in Herbs and spices.
+3. The recipe form's ingredient list shows the same categories and items.
+4. "Restore defaults" brings back deleted built-ins and keeps what Dan added.
+5. "Reset to default pantry" cleans up a messy pantry: the list goes back to the one the app came with.
+
+### Done means
+- [ ] Adding "Furikake" to Herbs and spices shows it on the Pantry page and in the recipe form, and it can be ticked.
+- [ ] Adding a new category shows it, empty, with a way to add items to it.
+- [ ] An empty name, or a name that already exists (ignoring capitals and extra spaces), is refused with a message.
+- [ ] Deleting an item asks "Are you sure?", then removes it from the pantry, the recipe form and the shopping list.
+- [ ] Deleting a category asks "Are you sure?", naming how many items go with it, then removes it and its items.
+- [ ] Deleting an item, or a category holding an item, that a saved recipe uses is refused and names the recipes. Nothing changes.
+- [ ] Salt, pepper and water cannot be deleted.
+- [ ] "Reset to default pantry" asks "Are you sure?", saying how many added categories and items will be removed. It then brings back every built-in and removes the added ones, except those a saved recipe uses, which stay and are named. Ticks and Running low stay on every item that remains. No recipe changes. Cancel changes nothing.
+- [ ] "Restore defaults" brings back deleted built-ins and keeps added categories, added items and ticks.
+- [ ] All changes are still there after closing and reopening the browser.
+- [ ] Export and Import include the changes. Older backup files still import. After an import, every ingredient a recipe uses is in the pantry list.
+- [ ] Ingredients Dan already added through the recipe form are still there after the update.
+- [ ] Usable at 390 px wide, with no sideways scrolling.
+- [ ] Real-world test: on the laptop, with his existing recipes saved, Dan adds "Furikake", deletes one item he never uses, closes the browser and reopens it. Both changes held and no recipe changed. Only Dan can run this one.
+
+### Riskiest assumption
+The saved pantry and recipes in Dan's browser carry over to the new version without loss. Export a backup before updating.
+
+### Assumptions
+- Renaming and reordering are not included.
+- New categories go at the bottom; new items go at the end of their category.
+
+### Later
+- **Version 2: Apple and Android app, everything stored on the phone, no website hosting** (Dan, 2026-12-09). Planned as its own step. It needs extra installs and likely app store fees, and an iPhone build needs a Mac or a build service, so Dan decides then.
+- Rename and reorder categories and items.
