@@ -2,6 +2,7 @@
 // Tick boxes, filter by typing, and "add new ingredient" when something is missing.
 import { useState } from "react";
 import type { CategoryGroup, FormAddResult, Ingredient } from "../types";
+import { revealBelowPinned } from "../pinned";
 
 type Props = {
   selected: string[]; // ids ticked so far
@@ -71,7 +72,7 @@ export default function IngredientPicker({ selected, groups, extra, error, onCha
         autoComplete="off" onChange={(e) => setFilter(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
 
-      <div className="picker-list" tabIndex={0} aria-label="Ingredient list">
+      <div className="picker-list" tabIndex={0} aria-label="Ingredient list" onFocus={(e) => revealBelowPinned(e.target)}>
         {shown.length === 0 && <p className="muted">No ingredient matches. Add it below.</p>}
         {shown.map((g) => (
           <fieldset key={g.category} className="picker-group">

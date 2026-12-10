@@ -1,4 +1,4 @@
-# recipe-finder
+# Family Kitchen
 
 A recipe website for Dan's own recipes, with a Food.com-style look. Add recipes with photos, mark favorites, tick the ingredients you have in the Pantry to see what you can cook now (or with 1 or 2 more ingredients), and use the Shopping list for what to buy next. Everything is saved in the browser on the device (nothing is sent anywhere), so use Export recipes on the Home page to keep a copy.
 

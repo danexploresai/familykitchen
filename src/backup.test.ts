@@ -59,9 +59,9 @@ describe("bad import files: clear error, nothing overwritten", () => {
     ["empty file", "", /empty/],
     ["only spaces", "   \n ", /empty/],
     ["not JSON", "hello {", /not valid JSON/],
-    ["JSON but a number", "42", /not a Recipe finder backup/],
-    ["JSON null", "null", /not a Recipe finder backup/],
-    ["a different app's file", JSON.stringify({ app: "other", version: 1, recipes: [] }), /not a Recipe finder backup/],
+    ["JSON but a number", "42", /not a Family Kitchen backup/],
+    ["JSON null", "null", /not a Family Kitchen backup/],
+    ["a different app's file", JSON.stringify({ app: "other", version: 1, recipes: [] }), /not a Family Kitchen backup/],
     ["wrong version", JSON.stringify({ ...goodFile(), version: 99 }), /Unknown backup version/],
     ["recipes is not a list", JSON.stringify({ ...goodFile(), recipes: "nope" }), /no recipe list/],
     ["one damaged recipe", JSON.stringify({ ...goodFile(), recipes: [recipe(9), { id: "x", title: 5 }] }), /Recipe number 2/],
@@ -292,7 +292,7 @@ describe("sync between tabs", () => {
 
 describe("backup file name and wording", () => {
   it("uses the local date, even late in the evening", () => {
-    expect(backupFileName(new Date(2026, 11, 9, 23, 30))).toBe("recipe-finder-backup-2026-12-09.json");
+    expect(backupFileName(new Date(2026, 11, 9, 23, 30))).toBe("family-kitchen-backup-2026-12-09.json");
   });
 
   it("uses singular and plural correctly", () => {

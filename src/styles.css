@@ -25,6 +25,7 @@ h2 { font-size: 1.15rem; margin: 28px 0 8px; }
 .site-header {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--black); color: #fff; padding: 10px 20px;
+  position: sticky; top: 0; z-index: 20;
 }
 .logo { color: #fff; text-decoration: none; font-weight: 800; font-size: 1.35rem; letter-spacing: 0.02em; }
 .logo span { color: var(--yellow); }
@@ -146,8 +147,13 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
 
 /* Phone */
 @media (max-width: 600px) {
-  .site-header { padding: 10px 12px; }
-  .search { order: 3; flex: 1 1 100%; max-width: none; }
+  /* Compact header, so it can always stay on screen: logo and search, then one row of buttons. */
+  .site-header { padding: 6px 10px; gap: 6px; }
+  .site-header .logo { min-height: 44px; font-size: 1.05rem; }
+  .search { flex: 1 1 0; min-width: 0; max-width: none; }
+  .site-header input { min-height: 44px; padding: 8px 10px; }
+  .site-header .header-actions { flex: 1 1 100%; flex-wrap: nowrap; gap: 6px; }
+  .site-header .header-actions .btn { flex: 1 1 auto; min-height: 44px; padding: 0 4px; font-size: 0.85rem; white-space: nowrap; }
   .home-banner .banner-text .btn { width: 100%; }
   .page { padding: 12px 14px 40px; }
   .banner { min-height: 220px; }
@@ -165,6 +171,16 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
   label.check input { min-height: 24px; width: 24px; height: 24px; }
 }
 
+/* Short and wide (a phone on its side): the whole header on one row. */
+@media (min-width: 601px) and (max-height: 500px) {
+  .site-header { flex-wrap: nowrap; padding: 4px 12px; gap: 8px; }
+  .site-header .logo { font-size: 1.1rem; }
+  .search { flex: 1 1 0; min-width: 0; }
+  .site-header input { min-height: 44px; }
+  .site-header .header-actions { flex-wrap: nowrap; }
+  .site-header .header-actions .btn { min-height: 44px; padding: 0 10px; white-space: nowrap; }
+}
+
 /* Header links */
 .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .nav-link { background: transparent; color: #fff; border-color: #fff; }
@@ -174,6 +190,24 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
 /* Pantry page */
 .pantry-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .pantry-top h1 { margin: 0; }
+/* Title area that stays under the header (src/pinned.ts sets "top"). Margins keep the old spacing. */
+.pantry-pinned { position: sticky; z-index: 19; display: flow-root; margin: -8px -6px -6px; padding: 8px 6px; background: var(--bg); }
+.pantry-pinned > p { margin-bottom: 0; }
+.pantry-pinned[data-unpinned] { position: static; }
+/* Anything outside the pinned areas stops below them when focused. Not set on the pinned controls themselves
+   (or with scroll-padding on the page), because focusing one of those would then make the page jump.
+   Not set inside inner scroll boxes either: there it would scroll the box too far. */
+:not(.site-header *, .pantry-pinned:not([data-unpinned]) *, .pantry-keep *, .picker-list *) { scroll-margin-top: var(--pinned-height, 0px); }
+/* The edit tools stay reachable; src/pinned.ts caps the height, so a tall confirm box scrolls inside. */
+.pantry-keep { position: sticky; z-index: 18; display: flow-root; overflow-y: auto; margin: 0 -6px; padding: 0 6px 4px; background: var(--bg); }
+/* Compact on phones, so both pinned areas stay small. */
+@media (max-width: 600px) {
+  .pantry-pinned h1 { font-size: 1.2rem; }
+  .pantry-top { gap: 6px; }
+  .pantry-top .header-actions { flex: 0 1 auto; gap: 6px; }
+  .pantry-top .header-actions button { flex: 0 0 auto; padding: 0 8px; font-size: 0.85rem; }
+  .pantry-pinned > p { margin-top: 6px; font-size: 0.85rem; }
+}
 .pantry-cats { margin: 14px 0 6px; }
 .cat { margin-bottom: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .cat-head { width: 100%; justify-content: space-between; border: 0; border-radius: 0; background: var(--card); text-align: left; gap: 8px; }
@@ -206,5 +240,15 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
 .cat-body { padding: 0 12px 10px; border-top: 1px solid var(--line); }
 .cat-body .pantry-items { padding: 0; }
 .cat-body .pantry-item:first-child { border-top: 0; }
-.pantry-tools { margin: 14px 0; padding: 0 12px 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.pantry-tools { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 10px; margin: 8px 0 0; padding: 0 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.pantry-tools > .row, .pantry-tools > form { flex: 1 1 320px; margin: 0; }
+.pantry-tools .row { margin: 8px 0; }
+.pantry-tools > form input { flex-basis: 140px; }
+.pantry-tools > .confirm, .pantry-tools > p { flex: 1 1 100%; margin: 0 0 8px; }
+@media (max-width: 600px), (max-height: 500px) {
+  .pantry-tools > .confirm { padding: 6px 8px; font-size: 0.9rem; }
+  .pantry-tools > .confirm .row { margin: 6px 0 0; gap: 6px; }
+  .pantry-tools .row > button { flex: 1 1 100px; padding: 0 6px; font-size: 0.9rem; }
+  .pantry-tools > form button { padding: 0 8px; font-size: 0.9rem; }
+}
 .pantry-item .field-error, .pantry-item .confirm { flex: 1 1 100%; margin: 0 0 8px; }

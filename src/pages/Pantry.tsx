@@ -10,6 +10,8 @@ import RecipeCard from "../components/RecipeCard";
 import { isAssumed } from "../ingredients";
 import { matchRecipes } from "../logic";
 import { PANTRY_KEY, sharedPantryStore, visiblePantry } from "../pantryStore";
+import { pin } from "../pinned";
+import { sharedOpenStore } from "../openStore";
 import { loadRecipes, type Recipe } from "../storage";
 import type { CategoryGroup, Ingredient, ResetResult } from "../types";
 
@@ -58,10 +60,20 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [message, setMessage] = useState<{ where: string; text: string; bad: boolean } | null>(null);
+  // The title area and the edit tools stay under the header while the categories scroll.
+  const pinnedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => pin(pinnedRef.current!, "optional"), []);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  // The tools only exist while editing, so pin them each time they appear.
+  useEffect(() => (editing ? pin(toolsRef.current!, "keep") : undefined), [editing]);
   const working = useRef(false); // blocks a second tap while the recipes are being read
 
-  // Which categories are open (lowercase names): the first one, plus any that already have ticked items.
+  // Which categories are open (lowercase names). The last choice is remembered (openStore.ts). Before any
+  // choice is made: the first one, plus any that already have ticked items.
+  const openStore = sharedOpenStore();
   const [open, setOpen] = useState<Set<string>>(() => {
+    const saved = openStore.load();
+    if (saved) return new Set(saved);
     const start = new Set<string>();
     if (groups[0]) start.add(groups[0].category.toLowerCase());
     for (const g of groups) if (g.items.some((i) => pantry.have.includes(i.id))) start.add(g.category.toLowerCase());
@@ -79,11 +91,14 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
   }, [store]);
 
   function toggleCategory(name: string) {
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name); else next.add(name);
-      return next;
-    });
+    const next = new Set(open);
+    if (next.has(name)) next.delete(name); else next.add(name);
+    remember(next);
+  }
+
+  function remember(next: Set<string>) {
+    setOpen(next);
+    openStore.save(next);
   }
 
   function say(where: string, text: string, bad = false) {
@@ -166,7 +181,7 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
     if (!result.ok) return result.error;
     onCatalogChange();
     const added = name.trim().replace(/\s+/g, " ");
-    setOpen((prev) => new Set(prev).add(added.toLowerCase()));
+    remember(new Set(open).add(added.toLowerCase()));
     say("top", `Added the category "${added}" at the bottom.`);
   }
 
@@ -196,21 +211,43 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
   const byId = new Map(recipes.map((r) => [r.id, r]));
   const near = results.missing1or2.map((n) => ({ ...n, recipe: byId.get(n.recipe.id) ?? n.recipe }));
 
+  const hint = <p className="muted">Tick what you have. Salt, pepper and water are always assumed.</p>;
+
   return (
     <main className="page">
-      <div className="pantry-top">
-        <h1>My pantry</h1>
-        <div className="header-actions">
-          <button type="button" aria-pressed={editing}
-            onClick={() => { setEditing(!editing); setPending(null); setMessage(null); }}>
-            {editing ? "Done editing" : "Edit pantry"}
-          </button>
-          <button type="button" disabled={pantry.have.length === 0} onClick={() => setPantry(store.clear())}>
-            Clear pantry
-          </button>
+      <div className="pantry-pinned" ref={pinnedRef}>
+        <div className="pantry-top">
+          <h1>My pantry</h1>
+          <div className="header-actions">
+            <button type="button" aria-pressed={editing}
+              onClick={() => { setEditing(!editing); setPending(null); setMessage(null); }}>
+              {editing ? "Done editing" : "Edit pantry"}
+            </button>
+            <button type="button" disabled={pantry.have.length === 0} onClick={() => setPantry(store.clear())}>
+              Clear pantry
+            </button>
+          </div>
         </div>
+        {!editing && hint}
       </div>
-      <p className="muted">Tick what you have. Salt, pepper and water are always assumed.</p>
+      {editing && (
+        <div className="pantry-keep" ref={toolsRef}>
+          <section className="pantry-tools" aria-label="Edit the ingredient list">
+            <div className="row">
+              <button type="button" onClick={restore}>Restore defaults</button>
+              <button type="button" onClick={askReset}>Reset to default pantry</button>
+            </div>
+            <AddName label="New category name" button="Add category" onAdd={addCategory} />
+            {notice("top")}
+          </section>
+        </div>
+      )}
+      {editing && (
+        <>
+          {hint}
+          <p className="muted">Restore defaults brings back deleted built-ins and keeps what you added. Reset also removes what you added, unless a recipe uses it.</p>
+        </>
+      )}
       {store.isMemoryOnly() && (
         <p className="warn" role="alert">
           Your pantry cannot be saved in this browser, so it will be forgotten when you close the page.
@@ -223,18 +260,6 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
             ? "Your saved ingredient list could not be read, so it was left untouched. Changes you make to the list now will be forgotten when you close the page."
             : "Changes to the ingredient list cannot be saved in this browser, so they will be forgotten when you close the page."}
         </p>
-      )}
-
-      {editing && (
-        <section className="pantry-tools" aria-label="Edit the ingredient list">
-          <AddName label="New category name" button="Add category" onAdd={addCategory} />
-          <div className="row">
-            <button type="button" onClick={restore}>Restore defaults</button>
-            <button type="button" onClick={askReset}>Reset to default pantry</button>
-          </div>
-          <p className="muted">Restore defaults brings back deleted built-ins and keeps what you added. Reset also removes what you added, unless a recipe uses it.</p>
-          {notice("top")}
-        </section>
       )}
 
       <div className="pantry-cats">

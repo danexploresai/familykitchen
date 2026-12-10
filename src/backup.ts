@@ -27,7 +27,7 @@ export type ParsedBackup = { recipes: Recipe[]; pantry: Pantry | null; cooked: C
 
 // The download name, using the local date (not UTC, which can be tomorrow in the evening).
 export function backupFileName(now: Date = new Date()): string {
-  return `recipe-finder-backup-${localDate(now)}.json`;
+  return `family-kitchen-backup-${localDate(now)}.json`;
 }
 
 // "1 recipe", "2 recipes".
@@ -97,7 +97,7 @@ export function parseBackup(text: string): Result<ParsedBackup> {
   }
 
   if (!isPlainObject(data) || data.app !== BACKUP_APP) {
-    return { ok: false, error: "That file is not a Recipe finder backup." };
+    return { ok: false, error: "That file is not a Family Kitchen backup." };
   }
   const file = data;
   if (typeof file.version !== "number" || !Number.isInteger(file.version) || file.version < OLDEST_READABLE_VERSION || file.version > BACKUP_VERSION) {
