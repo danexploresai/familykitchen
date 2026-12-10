@@ -122,5 +122,59 @@ The saved pantry and recipes in Dan's browser carry over to the new version with
 - New categories go at the bottom; new items go at the end of their category.
 
 ### Later
-- **Version 2: Apple and Android app, everything stored on the phone, no website hosting** (Dan, 2026-12-09). Planned as its own step. It needs extra installs and likely app store fees, and an iPhone build needs a Mac or a build service, so Dan decides then.
+- Version 2 (Android, Google Play): see the section below. iPhone stays in Later: it needs a Mac or a build service and Apple's yearly fee.
 - Rename and reorder categories and items.
+
+---
+
+# Version 2: Android app on Google Play
+
+_Date: 2026-12-09. Confirmed by Dan: yes, 2026-12-09_
+
+## What it is
+Family Kitchen as a free Android app, published on Google Play. Same features, with everything stored on the phone.
+
+## Where it's used
+Android phones, with no internet needed. The website stays as it is.
+
+## Must do
+1. Every current feature works in the app.
+2. Recipes and photos are saved on the phone.
+3. Export and Import work on the phone, including bringing recipes over from the website.
+4. Published on Google Play: free, no ads.
+
+## Must not do
+- No accounts, ads, tracking or sending recipes anywhere.
+- No phone number or home address of Dan's in the app or the store listing.
+- No signing keys or passwords in project files.
+
+## Done means
+- [ ] The app opens on Dan's Android phone in airplane mode and shows the home page.
+- [ ] Adding a recipe with a photo from the camera or gallery works, and it is still there after closing the app and restarting the phone.
+- [ ] Pantry, Shopping list, favorites, "I cooked this" and Edit pantry work as they do on the website.
+- [ ] Export saves a backup file Dan can find or share. Import restores it. A website backup imports into the app.
+- [ ] The Android back button goes to the previous screen, and leaves the app from the home page.
+- [ ] Nothing is hidden behind the status bar or navigation buttons, and there is no sideways scrolling.
+- [ ] The app has its own icon, splash screen and the name Family Kitchen.
+- [ ] A privacy policy page is online and linked in the store listing.
+- [ ] The release file (.aab) targets Android 16 (API 36) or higher.
+- [ ] The store listing and "App content" forms are complete.
+- [ ] 12 testers stay opted in for 14 days in a row, then production access is granted.
+- [ ] The app can be installed from its public Google Play page.
+- [ ] Real-world test (only Dan can run it): install from the Play testing link, import the website backup, cook from it for a week, then install an update. No recipe or photo is lost.
+
+## Real-world test
+Dan installs from Google Play on their own phone and imports their real recipes. The check is that they survive closing, restarting and updating the app.
+**Riskiest assumption:** the existing web app works well inside an Android wrapper (Capacitor), especially photos, storage and backup files. If not, those parts need native code.
+
+## Assumptions
+- Capacitor wraps the existing code. No rewrite.
+- Dan installs Android Studio and frees disk space first (12.7 GB free on 2026-12-09).
+- Dan creates the Play developer account, pays the $25 fee, verifies identity, accepts Google's terms and presses every publish button. Steve prepares the text, images and form answers.
+- Google shows a developer email publicly, so Dan uses a separate one made for the app.
+- The privacy policy goes on the existing Cloudflare site. Dan uploads it.
+- Android's automatic cloud backup is turned off. Export is the backup.
+- Testers are 12 or more people Dan finds, each with an Android phone.
+
+## Open questions
+- None.

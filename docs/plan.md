@@ -168,3 +168,50 @@ Stack unchanged (vite-react). No new packages. No starter step: this extends the
 
 ### Coverage check
 Furikake, new category: P1, P2. Name checks, confirms, blocked delete, protected items, both restore buttons: P1, P2. Persist and carry-over: P1, P2. Export/Import: P3. 390 px: P2. Real-world test: Dan after P3.
+
+---
+
+# Version 2: Android app on Google Play (2026-12-09)
+
+## Stack
+Capacitor (version 9 per its docs) around the existing Vite + React + TypeScript app. No rewrite. Needs Node 24+ (have 26) and Android Studio 2026.1.4+ (Dan installs). Existing app, so no starter kit. App ID `app.familykitchen.recipes` (permanent after the first Play upload).
+
+## Before M1 (Dan)
+- Free disk space (12.7 GB free on 2026-12-09; aim for 20 GB, an estimate) and install Android Studio.
+- Turn on Developer options and USB debugging on the Android phone.
+- Start collecting 12+ testers.
+
+## Milestones
+| # | What | Files | Check | Done means (v2, by line order) |
+|---|---|---|---|---|
+| M1 | Prototype (riskiest assumption): wrap the app and try photos (camera and gallery), storage, backup export and import on Dan's phone | package.json, capacitor.config.ts, android\, src\components\BackupPanel.tsx, a small platform helper | npm test, build, install on phone; airplane mode; restart phone; import the website backup | 1, 2, 4 |
+| M2 | Android behavior: back button, status and navigation bar spacing, all features tried on the phone | src\App.tsx, src\styles.css | hands-on on the phone | 3, 5, 6 |
+| M3 | Icon, splash screen, name; automatic cloud backup off (allowBackup=false) | assets\, android resources and manifest | install and look | 7 |
+| M4 | Privacy page (public\privacy.html) plus a link to it in the app; release .aab targeting API 36. Dan creates the upload key in Android Studio, stored outside the project, and backs it up | public\, src\pages\Home.tsx, android build settings (version code) | bundle builds; target level checked; page opens | 8, 9 |
+| M5 | Full app-reviewer review, then store listing text, screenshots, feature graphic and "App content" answers | docs\store\ | review passes; Dan pastes into Play Console | 10 |
+| M6 | Dan creates the account, uploads, invites testers; 14 days; apply for production; publish. Includes an update during the test | docs\handoff.md | tester count; app public; data kept after update | 11, 12, 13 |
+
+If M1 shows the wrapper does not work for photos, storage or backups, stop and ask Dan before building more.
+
+## Test plan
+| Done means | How checked |
+|---|---|
+| 1, 2 | Hands-on on Dan's phone |
+| 3 | Existing automated tests plus hands-on on the phone |
+| 4 | Backup tests plus export and import on the phone with the website backup |
+| 5, 6, 7 | Hands-on on the phone |
+| 8 | Open the page and the in-app link |
+| 9 | Inspect build settings and the built bundle |
+| 10, 11, 12 | Dan in Play Console |
+| 13 (real-world test) | Dan: install from the testing link, import, cook for a week, install an update |
+
+## Risks
+- Riskiest assumption: the web app does not work well in the wrapper. Downloads likely need Filesystem + Share; photos may need the Camera plugin.
+- Testers drop out and the 14 days restart. Invite 15 or more.
+- Disk space too low for Android Studio. Clear space or move the SDK to another drive.
+
+## Packages
+@capacitor/core, @capacitor/cli, @capacitor/android (the wrapper); @capacitor/app (back button); @capacitor/filesystem and @capacitor/share (export); @capacitor/splash-screen; @capacitor/assets (dev, makes icons; use Android Studio's tool instead if it does not install cleanly); @capacitor/camera (only if the plain photo picker fails in M1).
+
+## Coverage check
+All 13 v2 "Done means" lines have a milestone and a test row. M1 is the riskiest-assumption prototype. Added beyond the brief: an in-app privacy link, which Google requires.
