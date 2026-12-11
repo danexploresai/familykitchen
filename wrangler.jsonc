@@ -1,0 +1,9 @@
+{
+  // Cloudflare Worker settings for the Family Kitchen site.
+  // Serves the built files in dist/ (run `npm run build` first).
+  "name": "rough-lab-112e",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./dist"
+  }
+}
