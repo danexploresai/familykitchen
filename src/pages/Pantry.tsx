@@ -279,7 +279,7 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
                 onClick={() => toggleCategory(key)}
               >
                 <span>{isOpen ? "▾" : "▸"} {g.category}</span>
-                <span className="count">{ticked > 0 ? `${ticked} ticked` : count(g.items.length, "item")}</span>
+                <span className="count">{`${ticked} of ${g.items.length} ticked`}</span>
               </button>
               {isOpen && (
                 <div className="cat-body" id={listId}>
