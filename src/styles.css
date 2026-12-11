@@ -205,9 +205,24 @@ label.check input { width: 22px; min-height: 22px; height: 22px; flex: 0 0 auto;
   .pantry-pinned h1 { font-size: 1.2rem; }
   .pantry-top { gap: 6px; }
   .pantry-top .header-actions { flex: 0 1 auto; gap: 6px; }
-  .pantry-top .header-actions button { flex: 0 0 auto; padding: 0 8px; font-size: 0.85rem; }
-  .pantry-pinned > p { margin-top: 6px; font-size: 0.85rem; }
+  /* Smaller side padding (and 14px text, the smallest allowed) so "My pantry" and both buttons fit on one line at 320px. */
+  .pantry-top .header-actions button { flex: 0 0 auto; padding: 0 5px; font-size: 14px; }
+  .pantry-pinned > p { margin-top: 4px; font-size: 0.85rem; }
+  .hint-tick { display: none; } /* keeps the "Salt, pepper and water" note on one line at 375px */
+  .pantry-bar button { min-height: 44px; font-size: 0.8rem; }
+  .pantry-bar .expand-btn { padding: 0 8px; }
 }
+/* Result summary and Expand all / Collapse all, under the title row */
+.pantry-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; margin-top: 6px; }
+.pantry-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 0; font-weight: 700; font-size: 0.85rem; }
+.pantry-summary .link-btn { white-space: nowrap; }
+.link-btn { min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.link-btn:hover { background: none; text-decoration-thickness: 2px; }
+.expand-btn { flex: 0 0 auto; margin-left: auto; min-height: 40px; }
+/* The two reset choices, each with its small helper line */
+.reset-choice { flex: 1 1 140px; }
+.reset-choice > button { width: 100%; }
+.reset-choice > p { margin: 4px 0 0; font-size: 0.85rem; }
 .pantry-cats { margin: 14px 0 6px; }
 .cat { margin-bottom: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .cat-head { width: 100%; justify-content: space-between; border: 0; border-radius: 0; background: var(--card); text-align: left; gap: 8px; }

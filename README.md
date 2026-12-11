@@ -3,7 +3,7 @@
 A recipe website for Dan's own recipes, with a Food.com-style look. Add recipes with photos, mark favorites, tick the ingredients you have in the Pantry to see what you can cook now (or with 1 or 2 more ingredients), and use the Shopping list for what to buy next. Everything is saved in the browser on the device (nothing is sent anywhere), so use Export recipes on the Home page to keep a copy.
 
 ## Editing the pantry list
-Press "Edit pantry" on the Pantry page to add or delete categories and items. Salt, pepper and water are always kept, and anything a saved recipe uses cannot be deleted. "Restore defaults" brings back deleted built-ins and keeps what you added. "Reset to default pantry" also removes what you added, unless a recipe uses it. The recipe form and Shopping list use the same list.
+Press "Edit pantry" on the Pantry page to add or delete categories and items. Salt, pepper and water are always kept, and anything a saved recipe uses cannot be deleted. "Bring back built-in items" brings back deleted built-ins and keeps what you added. "Remove my added items" also removes what you added, unless a recipe uses it. The recipe form and Shopping list use the same list.
 
 ## Backups
 Export puts recipes, photos, favorites, pantry, cooked history and your ingredient list changes in one file. Import replaces the pantry and ingredient list, replaces recipes that are in both, and merges cooked history. Backups made before the list could be edited still import and leave the list as it is.

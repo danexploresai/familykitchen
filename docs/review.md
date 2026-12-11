@@ -18,7 +18,7 @@ Numbers follow the order of the checklist in `brief.md`. Tests: 204 pass in 13 f
 | 9 | Empty pantry message | Pass | Seen on screen; logic test |
 | 10 | "No recipes yet" and Add recipe button | Pass | Browser after deleting all. By hand only |
 | 11 | Survives closing the browser | Pass | Chrome closed and reopened on the same profile; storage tests |
-| 12 | Clear pantry, one click | Pass | Browser; pantry store test |
+| 12 | Clear pantry: box asks "Clear N ticked items?", clears only after Yes | Pass | Browser; pantry store test |
 | 13 | Search and "No matches" | Pass | Browser; home tests |
 | 14 | Export, delete all, import restores | Pass | Real download and import; backup round-trip test |
 | 15 | Bad file refused, data unchanged | Pass | Wrong, cut-off and hostile files; backup tests |

@@ -35,7 +35,7 @@ function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-// What "Reset to default pantry" will do, in words.
+// What "Remove my added items" will do, in words.
 function resetText(r: ResetResult): string {
   const kept = [
     r.keptItemNames.length > 0 ? ` Kept because a recipe uses them: ${r.keptItemNames.join(", ")}.` : "",
@@ -59,6 +59,7 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
   // Editing the list: the waiting question, and the latest message with the spot it belongs to.
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [askClear, setAskClear] = useState(false); // waiting "clear the pantry" question
   const [message, setMessage] = useState<{ where: string; text: string; bad: boolean } | null>(null);
   // The title area and the edit tools stay under the header while the categories scroll.
   const pinnedRef = useRef<HTMLDivElement>(null);
@@ -66,6 +67,8 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
   const toolsRef = useRef<HTMLDivElement>(null);
   // The tools only exist while editing, so pin them each time they appear.
   useEffect(() => (editing ? pin(toolsRef.current!, "keep") : undefined), [editing]);
+  const clearBtnRef = useRef<HTMLButtonElement>(null); // focus goes back here after Cancel
+  const headingRef = useRef<HTMLHeadingElement>(null); // ...or here after "Yes, clear" (that button is then disabled)
   const working = useRef(false); // blocks a second tap while the recipes are being read
 
   // Which categories are open (lowercase names). The last choice is remembered (openStore.ts). Before any
@@ -101,6 +104,19 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
     openStore.save(next);
   }
 
+  // Expand all / Collapse all: one button for every category. The choice is remembered like a single click.
+  function toggleAll() {
+    remember(allOpen ? new Set() : new Set(groups.map((g) => g.category.toLowerCase())));
+  }
+
+  // Jump to a results section (links here would clash with the hash router, so scroll instead).
+  function jumpTo(id: string) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView();
+    target.focus({ preventScroll: true });
+  }
+
   function say(where: string, text: string, bad = false) {
     setMessage({ where, text, bad });
   }
@@ -113,6 +129,7 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
     const result = await loadRecipes();
     working.current = false;
     setPending(null);
+    setAskClear(false); // one box at a time
     setMessage(null);
     if (result.ok) action(result.value.recipes);
     else say(where, `Your saved recipes could not be read, so nothing was changed. ${result.error}`, true);
@@ -152,7 +169,7 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
       const trial = resetToDefault(catalogStore.refresh(), fresh);
       onCatalogChange();
       setPending({
-        where: "top", yes: "Yes, reset", text: resetText(trial),
+        where: "top", yes: "Yes, remove", text: resetText(trial),
         run: (latest) => ({ ok: true, removedIds: catalogStore.resetToDefault(latest).removedIds }),
       });
     });
@@ -206,48 +223,80 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
     );
   }
 
+  // The Clear question closes itself once nothing is ticked, so it can't come back later.
+  const noneVisible = pantry.have.length === 0;
+  useEffect(() => { if (noneVisible) setAskClear(false); }, [noneVisible]);
+
   const nothingTicked = pantry.have.filter((id) => !isAssumed(id)).length === 0;
   const results = matchRecipes(recipes, pantry.have, ingredients);
   const byId = new Map(recipes.map((r) => [r.id, r]));
   const near = results.missing1or2.map((n) => ({ ...n, recipe: byId.get(n.recipe.id) ?? n.recipe }));
 
-  const hint = <p className="muted">Tick what you have. Salt, pepper and water are always assumed.</p>;
+  const allOpen = groups.length > 0 && groups.every((g) => open.has(g.category.toLowerCase()));
+  // On phones the first sentence is hidden (styles.css) so the note fits on one line.
+  const hint = <p className="muted"><span className="hint-tick">Tick what you have. </span>Salt, pepper and water are always assumed.</p>;
 
   return (
     <main className="page">
       <div className="pantry-pinned" ref={pinnedRef}>
         <div className="pantry-top">
-          <h1>My pantry</h1>
+          <h1 ref={headingRef} tabIndex={-1}>My pantry</h1>
           <div className="header-actions">
             <button type="button" aria-pressed={editing}
-              onClick={() => { setEditing(!editing); setPending(null); setMessage(null); }}>
+              onClick={() => { setEditing(!editing); setPending(null); setAskClear(false); setMessage(null); }}>
               {editing ? "Done editing" : "Edit pantry"}
             </button>
-            <button type="button" disabled={pantry.have.length === 0} onClick={() => setPantry(store.clear())}>
+            <button type="button" ref={clearBtnRef} disabled={pantry.have.length === 0} onClick={() => { setPending(null); setAskClear(true); }}>
               Clear pantry
             </button>
           </div>
         </div>
         {!editing && hint}
+        <div className="pantry-bar">
+          {!nothingTicked && (
+            <p className="pantry-summary">
+              <button type="button" className="link-btn" onClick={() => jumpTo("results-can-make")}>
+                {results.canMakeNow.length} can make
+              </button>
+              {" · "}
+              <button type="button" className="link-btn" onClick={() => jumpTo("results-missing")}>
+                {near.length} need 1-2
+              </button>
+            </p>
+          )}
+          <button type="button" className="expand-btn" disabled={groups.length === 0} onClick={toggleAll}>
+            {allOpen ? "Collapse all" : "Expand all"}
+          </button>
+        </div>
       </div>
+      {askClear && pantry.have.length > 0 && (
+        <ConfirmBox
+          question={`Clear ${count(pantry.have.length, "ticked item")}?`}
+          text={`This unticks ${count(pantry.have.length, "item")} and clears all Running low marks.`}
+          yes="Yes, clear"
+          onYes={() => { setPantry(store.clear()); setAskClear(false); headingRef.current?.focus(); }}
+          onCancel={() => { setAskClear(false); clearBtnRef.current?.focus(); }}
+        />
+      )}
       {editing && (
         <div className="pantry-keep" ref={toolsRef}>
           <section className="pantry-tools" aria-label="Edit the ingredient list">
-            <div className="row">
-              <button type="button" onClick={restore}>Restore defaults</button>
-              <button type="button" onClick={askReset}>Reset to default pantry</button>
+            <div className="row reset-row">
+              <div className="reset-choice">
+                <button type="button" onClick={restore}>Bring back built-in items</button>
+                <p className="muted">Adds back any built-in items you deleted; keeps your own.</p>
+              </div>
+              <div className="reset-choice">
+                <button type="button" onClick={askReset}>Remove my added items</button>
+                <p className="muted">Removes items and categories you added (except ones a recipe uses) and brings back all built-in items.</p>
+              </div>
             </div>
             <AddName label="New category name" button="Add category" onAdd={addCategory} />
             {notice("top")}
           </section>
         </div>
       )}
-      {editing && (
-        <>
-          {hint}
-          <p className="muted">Restore defaults brings back deleted built-ins and keeps what you added. Reset also removes what you added, unless a recipe uses it.</p>
-        </>
-      )}
+      {editing && hint}
       {store.isMemoryOnly() && (
         <p className="warn" role="alert">
           Your pantry cannot be saved in this browser, so it will be forgotten when you close the page.
@@ -344,7 +393,7 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
       ) : (
         <div aria-live="polite">
           <section className="row-section">
-            <h2>You can make now</h2>
+            <h2 id="results-can-make" tabIndex={-1}>You can make now</h2>
             {results.canMakeNow.length === 0 ? (
               <p className="muted">Nothing yet. Tick more items, or look under Missing 1 or 2.</p>
             ) : (
@@ -356,7 +405,7 @@ export default function Pantry({ recipes, groups, onCatalogChange, onToggleFavor
             )}
           </section>
           <section className="row-section">
-            <h2>Missing 1 or 2</h2>
+            <h2 id="results-missing" tabIndex={-1}>Missing 1 or 2</h2>
             {near.length === 0 ? (
               <p className="muted">No recipes are just one or two items away.</p>
             ) : (

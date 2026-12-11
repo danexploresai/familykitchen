@@ -173,7 +173,7 @@ function messy() {
 }
 
 describe("restore and reset", () => {
-  it("Restore defaults brings built-ins back and keeps added things", () => {
+  it("Bring back built-in items brings built-ins back and keeps added things", () => {
     const { c, used } = messy();
     const r = restoreDefaults(c);
     expect(ids(r, used)).toEqual(expect.arrayContaining(["onion", "lemon", "nori", "junk"]));

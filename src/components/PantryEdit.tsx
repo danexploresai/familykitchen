@@ -34,9 +34,10 @@ export function AddName({ label, button, onAdd }: AddNameProps) {
   );
 }
 
-type ConfirmProps = { text: string; yes: string; onYes: () => void; onCancel: () => void };
+// "question" is the bold first line; it stays "Are you sure?" unless a caller gives its own.
+type ConfirmProps = { question?: string; text: string; yes: string; onYes: () => void; onCancel: () => void };
 
-export function ConfirmBox({ text, yes, onYes, onCancel }: ConfirmProps) {
+export function ConfirmBox({ question = "Are you sure?", text, yes, onYes, onCancel }: ConfirmProps) {
   const id = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   // Start on Cancel (the safe choice); this also brings the box into view.
@@ -44,7 +45,7 @@ export function ConfirmBox({ text, yes, onYes, onCancel }: ConfirmProps) {
 
   return (
     <div className="confirm" role="alertdialog" aria-labelledby={id}>
-      <p id={id}><strong>Are you sure?</strong> {text}</p>
+      <p id={id}><strong>{question}</strong> {text}</p>
       <div className="row">
         <button type="button" className="danger" onClick={onYes}>{yes}</button>
         <button type="button" ref={cancel} onClick={onCancel}>Cancel</button>

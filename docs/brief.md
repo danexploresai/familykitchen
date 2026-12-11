@@ -38,7 +38,7 @@ Each line is checked in review by running the app.
 - [ ] With an empty pantry, the page says "Tick what you have to see recipes" instead of an empty or broken list.
 - [ ] With no recipes saved, home shows "No recipes yet" and an Add recipe button.
 - [ ] Close the browser and reopen: recipes, favorites and the ticked pantry are still there.
-- [ ] "Clear pantry" unticks everything after one click.
+- [ ] "Clear pantry" asks "Clear N ticked items?" and unticks everything only after Yes. Cancel keeps the ticks.
 - [ ] Search finds a recipe by part of its name and says "No matches" when none.
 - [ ] Export creates a file; deleting all recipes and importing that file brings them back.
 - [ ] Importing a wrong or damaged file shows an error and leaves existing recipes unchanged.
@@ -95,8 +95,8 @@ Two levels: category, then items (Dan). Built-in ones can be deleted too (Dan). 
 1. Add and delete categories on the Pantry page.
 2. Add and delete items inside a category, for example "Furikake" in Herbs and spices.
 3. The recipe form's ingredient list shows the same categories and items.
-4. "Restore defaults" brings back deleted built-ins and keeps what Dan added.
-5. "Reset to default pantry" cleans up a messy pantry: the list goes back to the one the app came with.
+4. "Bring back built-in items" brings back deleted built-ins and keeps what Dan added.
+5. "Remove my added items" cleans up a messy pantry: the list goes back to the one the app came with.
 
 ### Done means
 - [ ] Adding "Furikake" to Herbs and spices shows it on the Pantry page and in the recipe form, and it can be ticked.
@@ -106,8 +106,8 @@ Two levels: category, then items (Dan). Built-in ones can be deleted too (Dan). 
 - [ ] Deleting a category asks "Are you sure?", naming how many items go with it, then removes it and its items.
 - [ ] Deleting an item, or a category holding an item, that a saved recipe uses is refused and names the recipes. Nothing changes.
 - [ ] Salt, pepper and water cannot be deleted.
-- [ ] "Reset to default pantry" asks "Are you sure?", saying how many added categories and items will be removed. It then brings back every built-in and removes the added ones, except those a saved recipe uses, which stay and are named. Ticks and Running low stay on every item that remains. No recipe changes. Cancel changes nothing.
-- [ ] "Restore defaults" brings back deleted built-ins and keeps added categories, added items and ticks.
+- [ ] "Remove my added items" asks "Are you sure?", saying how many added categories and items will be removed. It then brings back every built-in and removes the added ones, except those a saved recipe uses, which stay and are named. Ticks and Running low stay on every item that remains. No recipe changes. Cancel changes nothing.
+- [ ] "Bring back built-in items" brings back deleted built-ins and keeps added categories, added items and ticks.
 - [ ] All changes are still there after closing and reopening the browser.
 - [ ] Export and Import include the changes. Older backup files still import. After an import, every ingredient a recipe uses is in the pantry list.
 - [ ] Ingredients Dan already added through the recipe form are still there after the update.
